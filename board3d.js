@@ -201,7 +201,7 @@ export class BoardView {
     scene.fog = new THREE.Fog(HORIZON, 22, 62);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
-    this.orbit = { az: 0.35, polar: 0.9, dist: 12.5, tAz: 0.35, tPolar: 0.9, tDist: 12.5, target: new THREE.Vector3(0, 0.1, 0) };
+    this.orbit = { az: 0.35, polar: 0.9, dist: 12.5, tAz: 0.35, tPolar: 0.9, tDist: 12.5, target: new THREE.Vector3(0, 0.1, 0), tTarget: new THREE.Vector3(0, 0.1, 0) };
 
     this.addSky(HORIZON);
     this.addLights();
@@ -546,9 +546,12 @@ export class BoardView {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.42, 6).translate(0, 0.21, 0), wood);
     post.castShadow = true;
     sign.add(post);
-    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.035), [wood, wood, wood, wood, faceMat, faceMat]);
+    // 数字の札は、木や家・山賊の陰になっても隠れないよう、いちばん手前に描く（札どうしは奥から順に重なる）
+    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, depthTest: false, transparent: true });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x5a3e22, roughness: 0.9, depthTest: false, transparent: true });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.035), [edgeMat, edgeMat, edgeMat, edgeMat, faceMat, faceMat]);
     board.position.y = 0.55;
+    board.renderOrder = 10;
     board.castShadow = true;
     sign.add(board);
     sign.userData.plank = board;
@@ -641,8 +644,9 @@ export class BoardView {
     let dist0 = 0;
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
-      el.setPointerCapture(e.pointerId);
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+      try { el.setPointerCapture(e.pointerId); } catch {}
+      // 右ボタン・中ボタン・Shift＋左ボタンのドラッグは「画面の移動」
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0, pan: e.button === 2 || e.button === 1 || e.shiftKey });
       this.multiTouch = pts.size > 1;
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
@@ -658,13 +662,17 @@ export class BoardView {
         p.x = e.clientX;
         p.y = e.clientY;
         p.moved += Math.abs(dx) + Math.abs(dy);
-        if (pts.size === 1) {
+        if (pts.size === 1 && p.pan) {
+          this.pan(dx, dy);
+        } else if (pts.size === 1) {
           this.orbit.tAz -= dx * 0.006;
           this.orbit.tPolar = Math.min(1.0, Math.max(0.02, this.orbit.tPolar - dy * 0.005));
         } else if (pts.size === 2) {
           const [a, b] = [...pts.values()];
           const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (pinch0 > 0) this.orbit.tDist = Math.min(this.maxDist, Math.max(5, (dist0 * pinch0) / d));
+          if (pinch0 > 0) this.orbit.tDist = Math.min(this.maxDist, Math.max(4, (dist0 * pinch0) / d));
+          // 2本指を一緒に動かすと画面の移動（2本の真ん中が動いた分の半分＝この指の動きの半分）
+          this.pan(dx / 2, dy / 2);
         }
       }
       this.updateHover(e);
@@ -687,7 +695,7 @@ export class BoardView {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.orbit.tDist = Math.min(this.maxDist, Math.max(5, this.orbit.tDist * (1 + Math.sign(e.deltaY) * 0.1)));
+        this.orbit.tDist = Math.min(this.maxDist, Math.max(4, this.orbit.tDist * (1 + Math.sign(e.deltaY) * 0.1)));
       },
       { passive: false },
     );
@@ -727,12 +735,32 @@ export class BoardView {
     return this.portrait ? 17 : 12.5;
   }
 
+  // 画面の移動（ドラッグした分だけ盤面が指についてくる）。盤面の外へは行き過ぎない
+  pan(dx, dy) {
+    const o = this.orbit;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const perPx = (2 * o.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
+    const rx = Math.cos(o.az), rz = -Math.sin(o.az); // 画面の右向き（地面の上）
+    const fx = -Math.sin(o.az), fz = -Math.cos(o.az); // 画面の奥向き（地面の上）
+    const up = o.polar < 0.3 ? 1 : 1 / Math.max(0.35, Math.cos(o.polar)); // 斜めから見るときは奥行きが縮んで見える分を補う
+    o.tTarget.x += -rx * dx * perPx + fx * dy * perPx * up;
+    o.tTarget.z += -rz * dx * perPx + fz * dy * perPx * up;
+    const r = Math.hypot(o.tTarget.x, o.tTarget.z);
+    if (r > 5) o.tTarget.multiplyScalar(5 / r).setY(0.1);
+  }
+
+  resetPan() {
+    this.orbit.tTarget.set(0, 0.1, 0);
+  }
+
   topView() {
+    this.resetPan();
     this.orbit.tPolar = 0.02;
     this.orbit.tDist = this.portrait ? 18 : 13;
   }
 
   obliqueView() {
+    this.resetPan();
     this.orbit.tPolar = this.portrait ? 0.65 : 0.9;
     this.orbit.tDist = this.defaultDist();
   }
@@ -776,6 +804,7 @@ export class BoardView {
     o.az += (o.tAz - o.az) * k;
     o.polar += (o.tPolar - o.polar) * k;
     o.dist += (o.tDist - o.dist) * k;
+    o.target.lerp(o.tTarget, k);
     const cam = this.camera;
     cam.position.set(
       o.target.x + o.dist * Math.sin(o.polar) * Math.sin(o.az),
@@ -789,7 +818,7 @@ export class BoardView {
     // 木札・看板はカメラの向きにそろえ、見下ろす角度に合わせて上を向かせる（真上からでも読めるように）
     for (const b of this.billboards) {
       b.rotation.y = o.az;
-      b.userData.plank.rotation.x = -(Math.PI / 2 - o.polar) * 0.9; // カメラの仰ぎ角ぶん上を向く
+      b.userData.plank.rotation.x = -(Math.PI / 2 - o.polar); // カメラの仰ぎ角ぶん上を向き、正面からカメラに向く
     }
     for (const m of this.mists) {
       const u = m.userData;

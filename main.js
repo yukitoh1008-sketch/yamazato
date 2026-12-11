@@ -161,10 +161,11 @@ function render(gains = {}) {
         const g = gains[p.id]?.[k] ? ' gain' : '';
         return `<span class="chip${n ? '' : ' zero'}${g}" style="background:${RESOURCES[k].color}"><b>${n}</b>${RESOURCES[k].name}</span>`;
       }).join('');
-      // ほかの人の手札は枚数だけ（中身は見えない）
+      // ほかの人は手札の枚数だけ見せる（中身・点数・巻物は見せない）。勝負がついたら結果表で全部見せる
       const open = p.id === viewer() || state.phase === 'over' || !!debugMode;
-      const hand = open ? chips : `<span class="closed">手札 ${handTotal(p.hand)}枚</span>`;
-      return `<div class="pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}${p.id === viewer() ? ' me' : ''}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${hand}</div></div>`;
+      const cls = `pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}${p.id === viewer() ? ' me' : ''}`;
+      if (!open) return `<div class="${cls}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}<small>手札${handTotal(p.hand)}枚</small></div></div>`;
+      return `<div class="${cls}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${chips}</div></div>`;
     })
     .join('');
 
@@ -274,7 +275,7 @@ function dialogHtml() {
   }
   if (state.phase === 'steal') {
     return `<h3>だれから1枚もらいますか</h3><div class="note">山賊を置いたマスに、2人以上の家があります。もらう資源は手札から無作為に決まります。</div><div class="pick">` +
-      state.pending.victims.map((v) => `<button data-a="steal" data-p="${v}">${pname(state.players[v])}（手札${handTotal(state.players[v].hand)}）</button>`).join('') + '</div>';
+      state.pending.victims.map((v) => `<button data-a="steal" data-p="${v}">${pname(state.players[v])}（手札${handTotal(state.players[v].hand)}枚）</button>`).join('') + '</div>';
   }
   if (state.offer) {
     const o = state.offer;
@@ -304,7 +305,7 @@ function dialogHtml() {
     const getN = Object.values(dlg.get2).reduce((a, x) => a + x, 0);
     return `<h3>交換する</h3>${tabs}<div class="note">相手</div><div class="pick">` +
       others.map((p) => `<button data-a="to" data-p="${p.id}" class="${dlg.to === p.id ? 'on' : ''}">${pname(p)}</button>`).join('') + '</div>' +
-      `<div class="note">出す資源</div>${counterRows(dlg.give2, (k) => hand[k], 'g')}<div class="note">ほしい資源</div>${counterRows(dlg.get2, (k) => (dlg.to == null ? 9 : state.players[dlg.to].hand[k]), 'w', (k) => (dlg.to == null ? '' : `${state.players[dlg.to].name}が持っている ${state.players[dlg.to].hand[k]}`))}` +
+      `<div class="note">出す資源</div>${counterRows(dlg.give2, (k) => hand[k], 'g')}<div class="note">ほしい資源</div>${counterRows(dlg.get2, () => 9, 'w', () => '')}<div class="note">相手が持っていないものは、受けてもらえません。</div>` +
       `<div class="foot"><button data-a="close">閉じる</button><button class="go" data-a="offer" ${dlg.to != null && giveN && getN ? '' : 'disabled'}>持ちかける</button></div>`;
   }
   if (dlg.kind === 'scrolls') {
@@ -369,7 +370,6 @@ $('dlg').addEventListener('click', (e) => {
   } else if (a === 'bget') dlg.get = k;
   else if (a === 'to') {
     dlg.to = pid;
-    for (const r of RES_KEYS) dlg.get2[r] = Math.min(dlg.get2[r] || 0, state.players[pid].hand[r]);
   }
   else if (a === 'bankTrade') {
     const ev = act({ type: 'bankTrade', player: me, give: dlg.give, get: dlg.get });
@@ -499,7 +499,7 @@ async function doRoll(fromCpu = false, cpuDice = null) {
 
   const who = pname(state.players[ev.player]);
   if (ev.total === 7) {
-    const d = ev.discards ? Object.entries(ev.discards).map(([pid, n]) => `${pname(state.players[pid])} ${n}枚`).join('、') : '';
+    const d = ev.discards ? Object.keys(ev.discards).map((pid) => pname(state.players[pid])).join('、') : '';
     addLog(`${who}：7 … 山賊が出た！${d ? `（捨てる：${d}）` : ''}`);
     discardSel = {};
   }
@@ -509,8 +509,9 @@ async function doRoll(fromCpu = false, cpuDice = null) {
       per[p.player] ??= {};
       per[p.player][p.res] = (per[p.player][p.res] || 0) + p.amount;
     }
-    const parts = Object.entries(per).map(([pid, m]) => `${pname(state.players[pid])} ${Object.entries(m).map(([k, n]) => `${RESOURCES[k].name}+${n}`).join(' ')}`);
-    let line = `${who}：${ev.total} → ${parts.length ? parts.join('、') : 'だれも資源なし'}`;
+    // 自分がもらった物だけ中身を書き、ほかの人は名前だけ（手札は見せない）
+    const parts = Object.entries(per).map(([pid, m]) => (Number(pid) === viewer() || debugMode ? `${pname(state.players[pid])} ${Object.entries(m).map(([k, n]) => `${RESOURCES[k].name}+${n}`).join(' ')}` : pname(state.players[pid])));
+    let line = `${who}：${ev.total} → ${parts.length ? `${parts.join('、')}に配られた` : 'だれも資源なし'}`;
     if (ev.blocked.length) line += '（山賊のマスは止まった）';
     if (ev.shortage.length) line += `（銀行が足りず ${ev.shortage.map((k) => RESOURCES[k].name).join('・')} は配られなかった）`;
     addLog(line);
@@ -683,7 +684,7 @@ function describeCpu(ev, who, before) {
   const seen = (i) => i === viewer();
   switch (ev.type) {
     case 'build':
-      if (ev.kind === 'house' && ev.setup && ev.payouts?.length) return `${who}：家を建てた → ${ev.payouts.map((x) => RN(x.res)).join('・')}を1枚ずつもらった`;
+      if (ev.kind === 'house' && ev.setup && ev.payouts?.length) return `${who}：家を建てた（接しているマスの資源をもらった）`;
       if (ev.free) return `${who}：山道普請で山道を置いた`;
       return `${who}：${BUILD_NAMES[ev.kind]}を${ev.kind === 'manor' ? '建てた（家を建て替え）' : ev.kind === 'road' ? '置いた' : '建てた'}`;
     case 'bankTrade':
@@ -693,8 +694,11 @@ function describeCpu(ev, who, before) {
     case 'playScroll':
       if (ev.scroll === 'knight') return `${who}：巻物「用心棒」→ 山賊を動かします`;
       if (ev.scroll === 'roadwork') return `${who}：巻物「山道普請」→ 山道を無料で置きます`;
-      if (ev.scroll === 'harvest') return `${who}：巻物「豊作」→ ${ev.res.map(RN).join('・')}をもらった`;
-      if (ev.scroll === 'monopoly') return `${who}：巻物「買い占め」→ ${RN(ev.res)}を${ev.total}枚集めた`;
+      if (ev.scroll === 'harvest') return `${who}：巻物「豊作」→ 資源を2枚もらった`;
+      if (ev.scroll === 'monopoly') {
+        const mine = before.players[viewer()].hand[ev.res];
+        return `${who}：巻物「買い占め」→ みんなから${RN(ev.res)}を集めた${mine ? `（あなたは${mine}枚渡した）` : ''}`;
+      }
       return '';
     case 'robber': {
       const h = state.board.hexes[ev.hex];
@@ -728,6 +732,32 @@ function describeCpu(ev, who, before) {
     b.textContent = `CPUの速さ：${speeds[i][1]}`;
   };
   $('top').insertBefore(b, $('check'));
+}
+
+// 全画面（Android の Chrome などで使える。iPhone の Safari は対応していないので出さない）
+{
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (req && !standalone) {
+    const b = document.createElement('button');
+    const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const label = () => (b.textContent = isFull() ? '全画面をやめる' : '全画面');
+    label();
+    b.onclick = async () => {
+      try {
+        if (isFull()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        else {
+          await req.call(el, { navigationUI: 'hide' });
+          // スマホは縦向きのまま固定しておく（対応していない機種では何もしない）
+          screen.orientation?.lock?.('portrait').catch(() => {});
+        }
+      } catch {}
+    };
+    document.addEventListener('fullscreenchange', () => { label(); setTimeout(() => state && fitBoard(), 300); });
+    document.addEventListener('webkitfullscreenchange', label);
+    $('top').insertBefore(b, $('check'));
+  }
 }
 
 const q = Number(new URLSearchParams(location.search).get('seed'));

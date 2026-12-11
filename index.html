@@ -2,8 +2,15 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>山里ひらき（仮）</title>
+<!-- ホーム画面に追加したとき、アドレス欄なしの全画面で開く -->
+<link rel="manifest" href="./app.webmanifest">
+<meta name="theme-color" content="#1d1a14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #c8d4dc; font-family: 'Yu Gothic UI', 'Hiragino Sans', sans-serif; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -126,7 +133,7 @@
   <div class="sub">CPUと対戦（<span id="target">10</span>点で勝ち）　盤面番号 <span id="seed"></span></div>
   <button id="btnNew">新しい谷をつくる</button><button id="btnTop">真上から見る</button><button id="btnObl">斜めから見る</button>
   <div id="check"></div>
-  <div class="help">あなた（朱）と、CPUの藍・山吹・白の4人で遊びます。ほかの人の手札は枚数だけ見えます。 <a href="./credits.html" target="_blank" style="color:#ffd76a">クレジット</a></div>
+  <div class="help">あなた（朱）と、CPUの藍・山吹・白の4人で遊びます。ほかの人の手札は枚数だけ見え、点数は見えません。<br>ドラッグで回す／ホイール・2本指で拡大／右ドラッグ・2本指で移動。 <a href="./credits.html" target="_blank" style="color:#ffd76a">クレジット</a></div>
 </div>
 <div id="legend" class="panel"></div>
 <div id="log" class="panel"><h2>できごと</h2><div id="logRows"></div></div>
