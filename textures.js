@@ -130,7 +130,7 @@ function paintCanvas(name, size = 256) {
 let manifestPromise = null;
 function loadManifest() {
   if (!manifestPromise) {
-    manifestPromise = fetch('../assets/textures/manifest.json')
+    manifestPromise = fetch('./manifest.json')
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []);
   }
@@ -166,7 +166,7 @@ export function material(name, opts = {}) {
   cache.set(k, mat);
   loadManifest().then((list) => {
     if (!Array.isArray(list) || !list.includes(name)) return;
-    loader.load(`../assets/textures/${name}.jpg`, (t) => {
+    loader.load(`./${name}.jpg`, (t) => {
       setupTex(t, repeat);
       mat.map = t;
       mat.bumpMap = t;

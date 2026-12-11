@@ -2,7 +2,7 @@
 // ルール係が作った盤面を受け取り、写実寄りの山奥の谷として描く。
 // 画質は控えめ（影の細かさ・画面の解像度を抑える）にして、スマホでも動く軽さを保つ。
 import * as THREE from 'three';
-import { mergeGeometries } from './lib/BufferGeometryUtils.js';
+import { mergeGeometries } from './BufferGeometryUtils.js';
 import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js';
 import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js';
 
