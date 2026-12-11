@@ -33,6 +33,25 @@ function flag(colorHex, h = 0.34) {
   return g;
 }
 
+// 屋根の色：プレイヤーの色。茅葺き・瓦の凹凸だけ質感から借りて、色ははっきり出す
+const roofCache = new Map();
+function roofMaterial(colorHex, kind) {
+  const key = `${colorHex}-${kind}`;
+  if (!roofCache.has(key)) {
+    const base = new THREE.Color(colorHex);
+    // 屋敷の瓦は少し落ち着いた色に、家の茅葺きは少し明るく
+    const color = kind === 'tile' ? base.clone().lerp(new THREE.Color(0x2a2a2a), 0.22) : base.clone().lerp(new THREE.Color(0xffffff), 0.08);
+    const thatch = material('thatch', { bump: 3 });
+    roofCache.set(key, new THREE.MeshStandardMaterial({
+      color,
+      bumpMap: thatch.map,
+      bumpScale: kind === 'tile' ? 1 : 3,
+      roughness: kind === 'tile' ? 0.55 : 0.85,
+    }));
+  }
+  return roofCache.get(key);
+}
+
 function makeHouse(colorHex) {
   const g = new THREE.Group();
   const wood = material('wood', { bump: 1 });
@@ -42,7 +61,7 @@ function makeHouse(colorHex) {
   // 足元の帯をプレイヤーの色にする（遠くからでも誰の家か分かるように）
   const band = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.03, 0.165).translate(0, 0.015, 0), new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 }));
   g.add(band);
-  const roof = hipRoof(0.3, 0.24, 0.17, material('thatch', { bump: 3 }));
+  const roof = hipRoof(0.3, 0.24, 0.17, roofMaterial(colorHex, 'thatch'));
   roof.position.y = 0.115;
   g.add(roof);
   const f = flag(colorHex);
@@ -54,7 +73,7 @@ function makeHouse(colorHex) {
 function makeManor(colorHex) {
   const g = new THREE.Group();
   const wood = material('wood', { bump: 1 });
-  const tile = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6 });
+  const tile = roofMaterial(colorHex, 'tile');
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.22).translate(0, 0.065, 0), wood);
   base.castShadow = base.receiveShadow = true;
   g.add(base);

@@ -164,7 +164,7 @@ function render(gains = {}) {
       // ほかの人の手札は枚数だけ（中身は見えない）
       const open = p.id === viewer() || state.phase === 'over' || !!debugMode;
       const hand = open ? chips : `<span class="closed">手札 ${handTotal(p.hand)}枚</span>`;
-      return `<div class="pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${hand}</div></div>`;
+      return `<div class="pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}${p.id === viewer() ? ' me' : ''}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${hand}</div></div>`;
     })
     .join('');
 
@@ -197,8 +197,20 @@ function render(gains = {}) {
   if (spots) pieces.showSpots(spots, me.color.hex);
   else pieces.clearSpots();
   renderDialog();
+  fitBoard();
   scheduleCpu();
 }
+
+// スマホ：盤面を、上の案内と下の手札のあいだの真ん中に寄せる
+function fitBoard() {
+  if (window.innerWidth > 900) return view.setFreeArea(0, 0);
+  const vis = (el) => el && el.style.display !== 'none' && el.getBoundingClientRect().height > 0;
+  let top = $('top').getBoundingClientRect().bottom;
+  if (vis($('guide'))) top = Math.max(top, $('guide').getBoundingClientRect().bottom);
+  const bottom = window.innerHeight - $('players').getBoundingClientRect().top;
+  view.setFreeArea(top, bottom);
+}
+window.addEventListener('resize', () => state && fitBoard());
 
 // 点数（村の名所は本人の手番のときだけ数える＝ほかの人には見せない。勝負がついたら全員見せる）
 function pointBadge(p) {

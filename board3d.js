@@ -737,6 +737,14 @@ export class BoardView {
     this.orbit.tDist = this.defaultDist();
   }
 
+  // 画面の上・下でパネルが占めている高さ（ピクセル）。変わったときだけ映し直す
+  setFreeArea(top, bottom) {
+    const fa = this.freeArea || {};
+    if (Math.abs((fa.top ?? -1) - top) < 4 && Math.abs((fa.bottom ?? -1) - bottom) < 4) return;
+    this.freeArea = { top, bottom };
+    this.resize();
+  }
+
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
@@ -745,6 +753,11 @@ export class BoardView {
     // 縦長の画面（スマホ）では視野を広げ、うんと引いて盤面の横幅を入れる
     const portrait = w / h < 1;
     this.camera.fov = portrait ? 62 : 38;
+    // 上下のパネルに隠れない「空いている所」の真ん中に盤面が来るよう、映す範囲をずらす
+    const fa = this.freeArea || { top: 0, bottom: 0 };
+    const shift = Math.round((fa.top - fa.bottom) / 2);
+    if (shift) this.camera.setViewOffset(w, h, 0, -shift, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.maxDist = portrait ? 22 : 15;
     if (portrait !== this.portrait) {

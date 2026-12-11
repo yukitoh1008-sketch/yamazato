@@ -93,7 +93,8 @@
     #btnRoll { padding: 9px 12px; font-size: 15px; margin: 0; }
     #btnEnd { margin: 0; }
     #actions br { display: none; }
-    #guide { top: 96px; left: 8px; right: 8px; transform: none; max-width: none; min-width: 0; font-size: 13px; padding: 6px 10px; }
+    #check { display: none; }
+    #guide { top: 132px; left: 8px; right: 8px; transform: none; max-width: none; min-width: 0; font-size: 13px; padding: 6px 10px; }
     #build { left: 8px; right: 8px; bottom: 96px; flex-direction: row; justify-content: center; padding: 6px; }
     #build button { min-width: 0; flex: 1; justify-content: center; flex-wrap: wrap; padding: 4px; }
     #build button b { min-width: 0; font-size: 13px; }
@@ -104,8 +105,16 @@
     #build button .c { font-size: 0; width: 8px; height: 8px; padding: 0; border-radius: 50%; }
     #build .pair { flex: 1.6; }
     #build .pair button { font-size: 11px; padding: 5px 1px; white-space: normal; }
-    .pc:not(.turn) .hand { display: none; }
-    .pc:not(.turn) .nm { margin-bottom: 0; }
+    /* 手札：自分は1行（名前の横に資源）、ほかの人は「名前・点・枚数」だけの小さな札 */
+    #players { padding: 4px; gap: 4px; }
+    .pc { padding: 3px 6px; font-size: 12px; }
+    .pc:not(.me) .hand { display: none; }
+    .pc:not(.me) .nm { margin-bottom: 0; gap: 4px; }
+    .pc:not(.me) .nm .sc, .pc:not(.me) .nm .bn { display: none; }
+    .pc.me { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; }
+    .pc.me .nm { margin-bottom: 0; }
+    .pc.me .chip { width: 24px; font-size: 10px; }
+    .pc.me .chip b { font-size: 13px; }
   }
 </style>
 <script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
