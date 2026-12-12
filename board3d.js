@@ -2,9 +2,9 @@
 // ルール係が作った盤面を受け取り、写実寄りの山奥の谷として描く。
 // 画質は控えめ（影の細かさ・画面の解像度を抑える）にして、スマホでも動く軽さを保つ。
 import * as THREE from 'three';
-import { mergeGeometries } from './BufferGeometryUtils.js';
-import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js';
-import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=41dc9001';
+import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js?v=41dc9001';
+import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js?v=41dc9001';
 
 const TILE_R = 0.965; // 六角形の大きさ（隣とわずかにすき間をあける）
 const TILE_DEPTH = 0.9;
@@ -187,6 +187,11 @@ export class BoardView {
   constructor(canvas) {
     this.canvas = canvas;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // スマホでは、裏に回したりメモリが足りなくなったりすると3D表示が止まることがある。止まったら知らせる
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      window.__showTrouble?.('3Dの表示が止まりました。');
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); // 画質は控えめ
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;

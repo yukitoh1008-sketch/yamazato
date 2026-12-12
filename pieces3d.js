@@ -2,8 +2,8 @@
 // 家・屋敷・山道、サイコロ、資源が配られるときの演出。
 // ゲームの状態を受け取って描くだけで、ルールの判定はしない。
 import * as THREE from 'three';
-import { cornerOffset, RESOURCES } from './engine.js';
-import { material } from './textures.js';
+import { cornerOffset, RESOURCES } from './engine.js?v=41dc9001';
+import { material } from './textures.js?v=41dc9001';
 
 const RES_CHAR = { wood: '木', clay: '粘', metal: '金', rice: '米', silk: '絹' };
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);

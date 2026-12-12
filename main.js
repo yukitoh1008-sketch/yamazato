@@ -4,10 +4,10 @@ import {
   legalHouseSpots, legalRoadSpots, legalUpgradeSpots, canAfford, piecesLeft, buildingPoints, COSTS, BUILD_NAMES,
   SCROLLS, SCROLL_KEYS, tradeRate, playableScrolls, robberVictims,
   scoreBreakdown, longestRoadLength,
-} from './engine.js';
-import { BoardView } from './board3d.js';
-import { PiecesLayer } from './pieces3d.js';
-import { decide } from './cpu.js';
+} from './engine.js?v=41dc9001';
+import { BoardView } from './board3d.js?v=41dc9001';
+import { PiecesLayer } from './pieces3d.js?v=41dc9001';
+import { decide } from './cpu.js?v=41dc9001';
 
 const $ = (id) => document.getElementById(id);
 const view = new BoardView($('view'));
@@ -142,7 +142,44 @@ function guideText() {
   return `${pname(me)}：建てるものを選ぶか、手番を終えてください`;
 }
 
+// 途中のゲームをこのタブに残す（読み込み直しても続きから遊べるように）
+const SAVE_KEY = 'yamazato-save';
+function saveGame() {
+  try {
+    sessionStorage.setItem(SAVE_KEY, JSON.stringify({ seed: Number($('seed').textContent), state, rollHistory, log: log.slice(0, 30), result: $('result').textContent }));
+  } catch {}
+}
+function loadSaved(seed) {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(SAVE_KEY) || 'null');
+    if (!d || d.seed !== seed || !d.state || d.state.phase === 'over') return false;
+    const board = generateBoard(seed);
+    view.setBoard(board);
+    state = { ...d.state, board };
+    $('target').textContent = state.target;
+    mode = null;
+    dlg = null;
+    rollHistory = d.rollHistory || [];
+    lookingAtBoard = false;
+    gameNo++;
+    pieces.setState(state);
+    window.__game = () => state;
+    $('seed').textContent = seed;
+    const bad = redNumbersAdjacent(board);
+    $('check').textContent = bad.length === 0 ? '✓ 6と8は隣り合っていません' : `✗ 6と8が隣り合っています（${bad.length}組）`;
+    log.length = 0;
+    log.push(...(d.log || []));
+    addLog('読み込み直したので、続きから再開しました。');
+    $('result').textContent = d.result || '―';
+    render();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function render(gains = {}) {
+  if (!busy) saveGame();
   const count = {};
   for (const h of state.board.hexes) count[h.terrain] = (count[h.terrain] || 0) + 1;
   $('legend').innerHTML =
@@ -832,4 +869,5 @@ function describeCpu(ev, who, before) {
 }
 
 const q = Number(new URLSearchParams(location.search).get('seed'));
-newGame(Number.isFinite(q) && q > 0 ? q : Math.floor(Math.random() * 1e6));
+if (!(Number.isFinite(q) && q > 0 && loadSaved(q))) newGame(Number.isFinite(q) && q > 0 ? q : Math.floor(Math.random() * 1e6));
+window.__started = true;

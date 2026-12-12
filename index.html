@@ -93,6 +93,10 @@
   #dlg .rhs { display: flex; flex-wrap: wrap; gap: 4px; }
   #dlg .rh { display: inline-flex; align-items: center; gap: 3px; background: rgba(255,255,255,0.08); border-radius: 4px; padding: 1px 6px; font-weight: bold; }
   #dlg .rh i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  #trouble { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(20, 16, 10, 0.85); color: #f3ead8; font-family: inherit; }
+  #trouble > div { max-width: 300px; padding: 18px; text-align: center; background: rgba(50, 40, 28, 0.95); border-radius: 10px; }
+  #trouble p { font-size: 13px; opacity: 0.8; }
+  #trouble button { background: #ffd76a; font-weight: bold; font-size: 15px; padding: 10px 18px; }
   #tip { position: fixed; pointer-events: none; display: none; background: rgba(20, 16, 10, 0.88); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
   @media (max-width: 900px) {
     #legend, #log { display: none; }
@@ -163,7 +167,20 @@
     #btnEnd { margin: 0; width: 100%; padding: 4px; font-size: 12px; }
   }
 </style>
-<script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
+<!-- 読み込みに失敗して操作できなくなったとき、「読み込み直す」を出す（途中のゲームはそのまま続きから） -->
+<div id="trouble"><div><b id="troubleMsg">うまく読み込めませんでした。</b><p>通信が不安定なときや、ゲームを更新した直後に起きることがあります。途中のゲームは続きから再開できます。</p><button onclick="location.reload()">読み込み直す</button></div></div>
+<script>
+  window.__showTrouble = function (msg) {
+    var t = document.getElementById('trouble');
+    if (msg) document.getElementById('troubleMsg').textContent = msg;
+    t.style.display = 'flex';
+  };
+  // 部品の読み込みに失敗したら、ゲームが始まらないので知らせる
+  window.addEventListener('error', function (e) { if (!window.__started) window.__showTrouble(); }, true);
+  window.addEventListener('unhandledrejection', function () { if (!window.__started) window.__showTrouble(); });
+  setTimeout(function () { if (!window.__started) window.__showTrouble(); }, 15000);
+</script>
+<script type="importmap">{ "imports": { "three": "./three.module.js?v=41dc9001" } }</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -186,6 +203,6 @@
 <div id="build" class="panel"><button id="b_road"></button><button id="b_house"></button><button id="b_manor"></button><button id="b_scroll"></button><div class="pair"><button id="b_trade">交換する</button><button id="b_myScrolls">巻物を使う</button></div></div>
 <div id="dlgWrap"><div id="dlg" class="panel"></div></div>
 <div id="tip"></div>
-<script type="module" src="./main.js"></script>
+<script type="module" src="./main.js?v=41dc9001"></script>
 </body>
 </html>
