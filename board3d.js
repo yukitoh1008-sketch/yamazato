@@ -732,7 +732,7 @@ export class BoardView {
   }
 
   defaultDist() {
-    return this.portrait ? 17 : 12.5;
+    return this.portrait ? 17 : this.narrowFree ? 13 : 12.5;
   }
 
   // 画面の移動（ドラッグした分だけ盤面が指についてくる）。盤面の外へは行き過ぎない
@@ -766,10 +766,11 @@ export class BoardView {
   }
 
   // 画面の上・下でパネルが占めている高さ（ピクセル）。変わったときだけ映し直す
-  setFreeArea(top, bottom) {
+  setFreeArea(top, bottom, left = 0, right = 0) {
     const fa = this.freeArea || {};
-    if (Math.abs((fa.top ?? -1) - top) < 4 && Math.abs((fa.bottom ?? -1) - bottom) < 4) return;
-    this.freeArea = { top, bottom };
+    const same = (a, b) => Math.abs((a ?? -1) - b) < 4;
+    if (same(fa.top, top) && same(fa.bottom, bottom) && same(fa.left, left) && same(fa.right, right)) return;
+    this.freeArea = { top, bottom, left, right };
     this.resize();
   }
 
@@ -782,9 +783,17 @@ export class BoardView {
     const portrait = w / h < 1;
     this.camera.fov = portrait ? 62 : 38;
     // 上下のパネルに隠れない「空いている所」の真ん中に盤面が来るよう、映す範囲をずらす
-    const fa = this.freeArea || { top: 0, bottom: 0 };
+    const fa = this.freeArea || { top: 0, bottom: 0, left: 0, right: 0 };
     const shift = Math.round((fa.top - fa.bottom) / 2);
-    if (shift) this.camera.setViewOffset(w, h, 0, -shift, w, h);
+    const shiftX = Math.round(((fa.left || 0) - (fa.right || 0)) / 2);
+    // 横長のスマホは盤面に使える幅が狭いので、少し引いて全体を入れる
+    const narrow = !portrait && w - (fa.left || 0) - (fa.right || 0) < w * 0.7;
+    if (narrow !== !!this.narrowFree && portrait === this.portrait) {
+      this.narrowFree = narrow;
+      this.orbit.tDist = this.defaultDist();
+    }
+    this.narrowFree = narrow;
+    if (shift || shiftX) this.camera.setViewOffset(w, h, -shiftX, -shift, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.maxDist = portrait ? 22 : 15;

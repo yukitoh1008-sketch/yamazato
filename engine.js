@@ -419,6 +419,8 @@ function applyCore(state, action) {
       return stealAction(state, action);
     case 'bankTrade':
       return bankTrade(state, action);
+    case 'bankTradeMulti':
+      return bankTradeMulti(state, action);
     case 'offerTrade':
       return offerTrade(state, action);
     case 'buyScroll':
@@ -687,6 +689,32 @@ function bankTrade(state, { player, give, get, times = 1 }) {
   s.players[player].hand[get] += times;
   s.bank[get] -= times;
   return { state: s, events: [{ type: 'bankTrade', player, give, get, rate, times }] };
+}
+
+// まとめて交換：いくつかの資源を出して、いくつかの資源をもらう（1回で済ませる）
+// gives は出す枚数（それぞれの資源の交換レートの倍数）、gets はもらう枚数。出す分の「組」の数ともらう枚数が同じであること
+function bankTradeMulti(state, { player, gives, gets }) {
+  if (player !== state.turn) return { error: '手番ではありません' };
+  if (state.phase !== 'main') return { error: 'サイコロを振ったあとに交換できます' };
+  if (!validCards(gives) || !validCards(gets)) return { error: '資源の指定がおかしいです' };
+  let lots = 0;
+  for (const [k, n] of Object.entries(gives)) {
+    if (!n) continue;
+    const rate = tradeRate(state, player, k);
+    if (n % rate) return { error: `${RESOURCES[k].name}は${rate}枚ずつ出してください` };
+    if (gets[k]) return { error: '同じ資源を出してもらうことはできません' };
+    lots += n / rate;
+  }
+  const want = sumCards(gets);
+  if (!lots || lots !== want) return { error: `出す分で${lots}枚もらえます（今は${want}枚）` };
+  if (!hasCards(state.players[player].hand, gives)) return { error: '出す資源が足りません' };
+  for (const [k, n] of Object.entries(gets)) if (state.bank[k] < n) return { error: `銀行に${RESOURCES[k].name}が足りません` };
+  const s = cloneState(state);
+  const h = s.players[player].hand;
+  for (const [k, n] of Object.entries(gives)) { h[k] -= n; s.bank[k] += n; }
+  for (const [k, n] of Object.entries(gets)) { h[k] += n; s.bank[k] -= n; }
+  const clean = (c) => Object.fromEntries(Object.entries(c).filter(([, n]) => n > 0));
+  return { state: s, events: [{ type: 'bankTradeMulti', player, gives: clean(gives), gets: clean(gets) }] };
 }
 
 // ---- プレイヤー同士の交換（手番の人が持ちかけ、相手が返事をする）----

@@ -26,6 +26,7 @@ let gameNo = 0; // 新しい谷をつくったら、前のゲームのCPUの予�
 let state = null;
 let busy = false; // サイコロが転がっている間はボタンを止める
 let mode = null; // 建設中に選んでいる物：'road' | 'house' | 'manor'
+let rollHistory = []; // 出目の記録：{ player, dice, total }
 let dlg = null; // 開いている小窓：{ kind: 'trade' | 'scrolls' | 'harvest' | 'monopoly', ... }
 let discardSel = {}; // 捨てる資源の選択中の枚数
 let lookingAtBoard = false; // 勝負がついたあと、結果の小窓を閉じて盤面を見ているか
@@ -45,6 +46,7 @@ function newGame(seed) {
   $('target').textContent = state.target;
   mode = null;
   dlg = null;
+  rollHistory = [];
   lookingAtBoard = false;
   gameNo++;
   clearTimeout(cpuTimer);
@@ -202,14 +204,24 @@ function render(gains = {}) {
   scheduleCpu();
 }
 
-// スマホ：盤面を、上の案内と下の手札のあいだの真ん中に寄せる
+// スマホ：盤面を、まわりのパネルに隠れない「空いている所」の真ん中に寄せる
 function fitBoard() {
-  if (window.innerWidth > 900) return view.setFreeArea(0, 0);
-  const vis = (el) => el && el.style.display !== 'none' && el.getBoundingClientRect().height > 0;
+  const W = window.innerWidth, H = window.innerHeight;
+  const vis = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+  const landscapePhone = W > H && H <= 520;
+  if (W > 900 && !landscapePhone) return view.setFreeArea(0, 0, 0, 0);
+  if (landscapePhone) {
+    // 横向き：左の列（操作・手札）と右の列（建てる・サイコロ）のあいだ
+    const left = Math.max($('top').getBoundingClientRect().right, $('players').getBoundingClientRect().right);
+    const right = W - Math.min($('build').getBoundingClientRect().left, $('actions').getBoundingClientRect().left);
+    const top = vis($('guide')) ? $('guide').getBoundingClientRect().bottom : 0;
+    return view.setFreeArea(top, 0, left, right);
+  }
+  // 縦向き：上の案内と下の手札のあいだ
   let top = $('top').getBoundingClientRect().bottom;
   if (vis($('guide'))) top = Math.max(top, $('guide').getBoundingClientRect().bottom);
-  const bottom = window.innerHeight - $('players').getBoundingClientRect().top;
-  view.setFreeArea(top, bottom);
+  const bottom = H - $('players').getBoundingClientRect().top;
+  view.setFreeArea(top, bottom, 0, 0);
 }
 window.addEventListener('resize', () => state && fitBoard());
 
@@ -250,7 +262,26 @@ function counterRows(sel, max, prefix, label = (k) => `持っている ${max(k)}
   return RES_KEYS.map((k) => `<div class="row">${resTag(k)}<button data-a="${prefix}-" data-k="${k}" ${sel[k] ? '' : 'disabled'}>−</button><span class="n">${sel[k] || 0}</span><button data-a="${prefix}+" data-k="${k}" ${(sel[k] || 0) < max(k) ? '' : 'disabled'}>＋</button><span class="have">${label(k)}</span></div>`).join('');
 }
 
+// 出目の記録（CPUの手番中でも開ける）
+function diceHtml() {
+    // 2〜12の出た回数を横棒で。うすい線は「よく振ったらこのくらい出る」目安
+    const n = rollHistory.length;
+    const count = (t) => rollHistory.filter((r) => r.total === t).length;
+    const ways = (t) => 6 - Math.abs(7 - t);
+    const max = Math.max(1, ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(count), Math.ceil((n * 6) / 36));
+    const bars = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((t) => {
+      const c = count(t);
+      const exp = (n * ways(t)) / 36;
+      const col = t === 7 ? '#8a8a8a' : t === 6 || t === 8 ? '#c0392b' : '#d9b45a';
+      return `<div class="dbar"><span class="t">${t}</span><span class="track"><i style="width:${(c / max) * 100}%;background:${col}"></i><u style="left:${(exp / max) * 100}%"></u></span><span class="c">${c}</span></div>`;
+    }).join('');
+    const recent = rollHistory.slice(-12).reverse().map((r) => `<span class="rh" title="${pname(state.players[r.player])}"><i style="background:${state.players[r.player].color.hex}"></i>${r.total}</span>`).join('');
+    return `<h3>出目の記録（${n}回）</h3><div class="note">棒が出た回数、うすい縦線は「たくさん振ったらこのくらい」の目安です。</div>${bars}` +
+      `<div class="note" style="margin-top:8px">最近の出目（左が新しい）</div><div class="rhs">${recent || 'まだ振っていません'}</div><div class="foot"><button data-a="close">閉じる</button></div>`;
+  }
+
 function dialogHtml() {
+  if (dlg?.kind === 'dice') return diceHtml();
   if (busy) return '';
   if (cpuActing()) return '';
   const me = state.turn;
@@ -291,14 +322,23 @@ function dialogHtml() {
   if (dlg.kind === 'trade') {
     const tabs = `<div class="pick tabs"><button data-a="tab" data-k="bank" class="${dlg.tab === 'bank' ? 'on' : ''}">銀行・宿場と</button><button data-a="tab" data-k="player" class="${dlg.tab === 'player' ? 'on' : ''}">ほかの人と</button></div>`;
     if (dlg.tab === 'bank') {
-      const rows = RES_KEYS.map((k) => {
+      // まとめて交換：出す資源はレートの枚数ずつ増減。出した組の数だけ、好きな資源をもらえる
+      const bg = dlg.bgive, bw = dlg.bget;
+      const lots = RES_KEYS.reduce((a, k) => a + (bg[k] || 0) / tradeRate(state, me, k), 0);
+      const want = RES_KEYS.reduce((a, k) => a + (bw[k] || 0), 0);
+      const giveRows = RES_KEYS.map((k) => {
         const r = tradeRate(state, me, k);
-        return `<button data-a="bgive" data-k="${k}" class="${dlg.give === k ? 'on' : ''}" ${hand[k] >= r ? '' : 'disabled'}>${RN(k)} ${r}枚</button>`;
+        const n = bg[k] || 0;
+        return `<div class="row">${resTag(k)}<button data-a="bg-" data-k="${k}" ${n ? '' : 'disabled'}>−</button><span class="n">${n}</span><button data-a="bg+" data-k="${k}" ${n + r <= hand[k] && !bw[k] ? '' : 'disabled'}>＋</button><span class="have">${r}枚で1枚（持っている ${hand[k]}）</span></div>`;
       }).join('');
-      const gets = RES_KEYS.map((k) => `<button data-a="bget" data-k="${k}" class="${dlg.get === k ? 'on' : ''}" ${k === dlg.give || !state.bank[k] ? 'disabled' : ''}>${RN(k)}</button>`).join('');
-      const ok = dlg.give && dlg.get && dlg.give !== dlg.get;
-      return `<h3>交換する</h3>${tabs}<div class="note">出す資源（宿場に家があると枚数が減ります）</div><div class="pick">${rows}</div><div class="note">もらう資源（1枚）</div><div class="pick">${gets}</div>` +
-        `<div class="foot"><button data-a="close">閉じる</button><button class="go" data-a="bankTrade" ${ok ? '' : 'disabled'}>交換する</button></div>`;
+      const getRows = RES_KEYS.map((k) => {
+        const n = bw[k] || 0;
+        return `<div class="row">${resTag(k)}<button data-a="bw-" data-k="${k}" ${n ? '' : 'disabled'}>−</button><span class="n">${n}</span><button data-a="bw+" data-k="${k}" ${want < lots && !bg[k] && n < state.bank[k] ? '' : 'disabled'}>＋</button><span class="have">銀行の残り ${state.bank[k]}</span></div>`;
+      }).join('');
+      const ok = lots > 0 && lots === want;
+      const msg = !lots ? '出す資源を選んでください' : want < lots ? `あと${lots - want}枚、もらう資源を選べます` : `${lots}枚もらいます`;
+      return `<h3>交換する</h3>${tabs}<div class="note">出す資源（宿場に家があると枚数が減ります。何種類でも一度に出せます）</div>${giveRows}<div class="note">もらう資源　<b>${msg}</b></div>${getRows}` +
+        `<div class="foot"><button data-a="bclear">やり直す</button><button data-a="close">閉じる</button><button class="go" data-a="bankTrade" ${ok ? '' : 'disabled'}>まとめて交換する</button></div>`;
     }
     const others = state.players.filter((p) => p.id !== me);
     const giveN = Object.values(dlg.give2).reduce((a, x) => a + x, 0);
@@ -333,6 +373,10 @@ function dialogHtml() {
 
 $('dlg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
+  if (b && dlg?.kind === 'dice' && b.dataset.a === 'close') {
+    dlg = null;
+    return render();
+  }
   if (!b || b.disabled || (cpuActing() && state.phase !== 'over')) return;
   const a = b.dataset.a;
   const k = b.dataset.k;
@@ -364,17 +408,25 @@ $('dlg').addEventListener('click', (e) => {
   else if (a === 'again') return newGame(Math.floor(Math.random() * 1e6));
   else if (a === 'look') lookingAtBoard = true;
   else if (a === 'tab') dlg.tab = k;
-  else if (a === 'bgive') {
-    dlg.give = k;
-    if (dlg.get === k) dlg.get = null;
-  } else if (a === 'bget') dlg.get = k;
+  else if (a === 'bg+') dlg.bgive[k] = (dlg.bgive[k] || 0) + tradeRate(state, me, k);
+  else if (a === 'bg-') {
+    dlg.bgive[k] = Math.max(0, (dlg.bgive[k] || 0) - tradeRate(state, me, k));
+    // 出す組が減ったら、もらう枚数も多すぎないよう後ろから減らす
+    let lots = RES_KEYS.reduce((x, r) => x + (dlg.bgive[r] || 0) / tradeRate(state, me, r), 0);
+    for (const r of [...RES_KEYS].reverse()) while ((dlg.bget[r] || 0) > 0 && RES_KEYS.reduce((x, q) => x + (dlg.bget[q] || 0), 0) > lots) dlg.bget[r]--;
+  } else if (a === 'bw+') adj(dlg.bget, 1);
+  else if (a === 'bw-') adj(dlg.bget, -1);
+  else if (a === 'bclear') dlg.bgive = {}, (dlg.bget = {});
   else if (a === 'to') {
     dlg.to = pid;
   }
   else if (a === 'bankTrade') {
-    const ev = act({ type: 'bankTrade', player: me, give: dlg.give, get: dlg.get });
-    if (ev) addLog(`${who}：${ev.rate === 4 ? '銀行' : '宿場'}で${RN(ev.give)}${ev.rate}枚を${RN(ev.get)}1枚に交換した`);
-    dlg.give = dlg.get = null;
+    const ev = act({ type: 'bankTradeMulti', player: me, gives: dlg.bgive, gets: dlg.bget });
+    if (ev) {
+      addLog(`${who}：銀行・宿場で ${cardsText(ev.gives)} を ${cardsText(ev.gets)} に交換した`);
+      dlg.bgive = {};
+      dlg.bget = {};
+    }
   } else if (a === 'offer') {
     const clean = (c) => Object.fromEntries(Object.entries(c).filter(([, n]) => n > 0));
     const ev = act({ type: 'offerTrade', player: me, to: dlg.to, give: clean(dlg.give2), get: clean(dlg.get2) });
@@ -494,6 +546,7 @@ async function doRoll(fromCpu = false, cpuDice = null) {
   await pieces.rollDice(dice);
   const ev = r.events[0];
   state = r.state;
+  rollHistory.push({ player: ev.player, dice, total: ev.total });
   $('result').textContent = `${dice[0]} + ${dice[1]} = ${ev.total}`;
   pieces.showProduction(ev);
 
@@ -580,7 +633,7 @@ $('b_scroll').innerHTML = `<b>巻物</b><span class="cs">${Object.keys(COSTS.scr
 $('b_scroll').onclick = buyScroll;
 $('b_trade').onclick = () => {
   mode = null;
-  dlg = { kind: 'trade', tab: 'bank', give: null, get: null, to: null, give2: {}, get2: {} };
+  dlg = { kind: 'trade', tab: 'bank', bgive: {}, bget: {}, to: null, give2: {}, get2: {} };
   render();
 };
 $('b_myScrolls').onclick = () => {
@@ -689,6 +742,8 @@ function describeCpu(ev, who, before) {
       return `${who}：${BUILD_NAMES[ev.kind]}を${ev.kind === 'manor' ? '建てた（家を建て替え）' : ev.kind === 'road' ? '置いた' : '建てた'}`;
     case 'bankTrade':
       return `${who}：${ev.rate === 4 ? '銀行' : '宿場'}で${RN(ev.give)}${ev.rate}枚を${RN(ev.get)}1枚に交換した`;
+    case 'bankTradeMulti':
+      return `${who}：銀行・宿場で ${cardsText(ev.gives)} を ${cardsText(ev.gets)} に交換した`;
     case 'buyScroll':
       return `${who}：巻物を1枚引いた（山札の残り${state.deck.length}枚）`;
     case 'playScroll':
@@ -758,6 +813,22 @@ function describeCpu(ev, who, before) {
     document.addEventListener('webkitfullscreenchange', label);
     $('top').insertBefore(b, $('check'));
   }
+}
+
+// 出目の記録（ボタンと、サイコロの結果の数字を押しても開く）
+{
+  const b = document.createElement('button');
+  b.textContent = '出目の記録';
+  const open = () => {
+    if (!state) return;
+    dlg = { kind: 'dice' };
+    renderDialog();
+  };
+  b.onclick = open;
+  $('top').insertBefore(b, $('check'));
+  $('result').style.cursor = 'pointer';
+  $('result').title = '出目の記録を見る';
+  $('result').addEventListener('click', open);
 }
 
 const q = Number(new URLSearchParams(location.search).get('seed'));

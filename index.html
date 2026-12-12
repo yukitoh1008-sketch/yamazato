@@ -84,6 +84,15 @@
   #dlg table.score td i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
   #dlg table.score tr.win td { background: rgba(255, 215, 106, 0.16); }
   .pc .closed { font-size: 12px; opacity: 0.7; padding: 4px 2px; }
+  #dlg .dbar { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 13px; }
+  #dlg .dbar .t { width: 20px; text-align: right; font-weight: bold; }
+  #dlg .dbar .track { position: relative; flex: 1; height: 14px; background: rgba(255,255,255,0.07); border-radius: 3px; min-width: 180px; }
+  #dlg .dbar .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  #dlg .dbar .track u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: rgba(255,255,255,0.55); }
+  #dlg .dbar .c { width: 22px; text-align: right; opacity: 0.85; }
+  #dlg .rhs { display: flex; flex-wrap: wrap; gap: 4px; }
+  #dlg .rh { display: inline-flex; align-items: center; gap: 3px; background: rgba(255,255,255,0.08); border-radius: 4px; padding: 1px 6px; font-weight: bold; }
+  #dlg .rh i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   #tip { position: fixed; pointer-events: none; display: none; background: rgba(20, 16, 10, 0.88); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
   @media (max-width: 900px) {
     #legend, #log { display: none; }
@@ -122,6 +131,36 @@
     .pc.me .nm { margin-bottom: 0; }
     .pc.me .chip { width: 24px; font-size: 10px; }
     .pc.me .chip b { font-size: 13px; }
+  }
+  /* スマホを横にしたとき：左に「操作と手札」、右に「建てる・サイコロ」、真ん中を盤面に空ける */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #legend, #log, #check, #top .sub, #top .help { display: none; }
+    .panel { padding: 6px 8px; }
+    #top { left: 6px; right: auto; top: 6px; width: 184px; max-width: none; box-sizing: border-box; }
+    #top h1 { font-size: 14px; margin-bottom: 4px; }
+    #top button { padding: 3px 6px; margin: 0 3px 3px 0; font-size: 11px; }
+    #players { left: 6px; right: auto; bottom: 6px; width: 184px; max-width: none; box-sizing: border-box; flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 4px; justify-content: flex-start; }
+    .pc { padding: 3px 6px; font-size: 12px; }
+    .pc:not(.me) .hand { display: none; }
+    .pc:not(.me) .nm { margin-bottom: 0; }
+    .pc.me { width: auto; display: block; }
+    .pc.me .nm { margin-bottom: 3px; }
+    .pc.me .chip { width: 28px; font-size: 10px; }
+    .pc.me .chip b { font-size: 13px; }
+    #guide { top: 6px; left: 198px; right: 178px; transform: none; max-width: none; min-width: 0; font-size: 12px; padding: 4px 8px; }
+    #build { left: auto; right: 6px; top: 6px; bottom: auto; width: 166px; box-sizing: border-box; flex-direction: column; gap: 3px; padding: 4px; }
+    #build button { min-width: 0; flex: none; flex-direction: row; justify-content: flex-start; padding: 3px 6px; font-size: 12px; }
+    #build button b { font-size: 12px; min-width: 2.6em; }
+    #build button .cs { gap: 3px; }
+    #build button .c { font-size: 0; width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+    #build .pair { flex: none; }
+    #build .pair button { font-size: 11px; padding: 4px 2px; justify-content: center; white-space: nowrap; }
+    #actions { left: auto; right: 6px; bottom: 6px; width: 166px; box-sizing: border-box; display: block; min-width: 0; padding: 6px; }
+    #actions .who { width: auto; font-size: 11px; }
+    #actions .result { font-size: 18px; margin: 0 0 4px; min-height: 0; }
+    #actions br { display: none; }
+    #btnRoll { padding: 6px 10px; font-size: 14px; margin: 0 0 4px; width: 100%; }
+    #btnEnd { margin: 0; width: 100%; padding: 4px; font-size: 12px; }
   }
 </style>
 <script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
