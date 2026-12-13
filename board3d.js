@@ -2,9 +2,9 @@
 // ルール係が作った盤面を受け取り、写実寄りの山奥の谷として描く。
 // 画質は控えめ（影の細かさ・画面の解像度を抑える）にして、スマホでも動く軽さを保つ。
 import * as THREE from 'three';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=41dc9001';
-import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js?v=41dc9001';
-import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js?v=41dc9001';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=5161fa04';
+import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js?v=5161fa04';
+import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js?v=5161fa04';
 
 const TILE_R = 0.965; // 六角形の大きさ（隣とわずかにすき間をあける）
 const TILE_DEPTH = 0.9;

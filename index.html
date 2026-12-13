@@ -83,6 +83,15 @@
   #dlg table.score td:first-child { text-align: left; white-space: nowrap; }
   #dlg table.score td i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
   #dlg table.score tr.win td { background: rgba(255, 215, 106, 0.16); }
+  .pc .nm .kn { background: #7a4a2a; color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: normal; }
+  .pc .nm .od { font-size: 10px; font-weight: normal; opacity: 0.7; }
+  .orow { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .orow i, .ol i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 1px rgba(0,0,0,0.4); }
+  .orow .on { flex: 1; }
+  .orow .dd { font-size: 26px; line-height: 1; letter-spacing: 2px; }
+  .orow b { width: 24px; text-align: right; font-size: 16px; }
+  .olist { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 4px; font-weight: bold; }
+  .ol { display: inline-flex; align-items: center; gap: 4px; }
   .pc .closed { font-size: 12px; opacity: 0.7; padding: 4px 2px; }
   #dlg .dbar { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 13px; }
   #dlg .dbar .t { width: 20px; text-align: right; font-weight: bold; }
@@ -130,7 +139,8 @@
     .pc { padding: 3px 6px; font-size: 12px; }
     .pc:not(.me) .hand { display: none; }
     .pc:not(.me) .nm { margin-bottom: 0; gap: 4px; }
-    .pc:not(.me) .nm .sc, .pc:not(.me) .nm .bn { display: none; }
+    .pc:not(.me) .nm .sc { display: none; }
+    .pc.me { order: -1; }
     .pc.me { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; }
     .pc.me .nm { margin-bottom: 0; }
     .pc.me .chip { width: 24px; font-size: 10px; }
@@ -180,7 +190,7 @@
   window.addEventListener('unhandledrejection', function () { if (!window.__started) window.__showTrouble(); });
   setTimeout(function () { if (!window.__started) window.__showTrouble(); }, 15000);
 </script>
-<script type="importmap">{ "imports": { "three": "./three.module.js?v=41dc9001" } }</script>
+<script type="importmap">{ "imports": { "three": "./three.module.js?v=5161fa04" } }</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -203,6 +213,6 @@
 <div id="build" class="panel"><button id="b_road"></button><button id="b_house"></button><button id="b_manor"></button><button id="b_scroll"></button><div class="pair"><button id="b_trade">交換する</button><button id="b_myScrolls">巻物を使う</button></div></div>
 <div id="dlgWrap"><div id="dlg" class="panel"></div></div>
 <div id="tip"></div>
-<script type="module" src="./main.js?v=41dc9001"></script>
+<script type="module" src="./main.js?v=5161fa04"></script>
 </body>
 </html>

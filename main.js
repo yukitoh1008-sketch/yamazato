@@ -3,11 +3,11 @@ import {
   generateBoard, createGame, applyAction, rollDice, TERRAINS, RESOURCES, RES_KEYS, redNumbersAdjacent, pips, handTotal,
   legalHouseSpots, legalRoadSpots, legalUpgradeSpots, canAfford, piecesLeft, buildingPoints, COSTS, BUILD_NAMES,
   SCROLLS, SCROLL_KEYS, tradeRate, playableScrolls, robberVictims,
-  scoreBreakdown, longestRoadLength,
-} from './engine.js?v=41dc9001';
-import { BoardView } from './board3d.js?v=41dc9001';
-import { PiecesLayer } from './pieces3d.js?v=41dc9001';
-import { decide } from './cpu.js?v=41dc9001';
+  scoreBreakdown, longestRoadLength, makeRng, rollForOrder,
+} from './engine.js?v=5161fa04';
+import { BoardView } from './board3d.js?v=5161fa04';
+import { PiecesLayer } from './pieces3d.js?v=5161fa04';
+import { decide } from './cpu.js?v=5161fa04';
 
 const $ = (id) => document.getElementById(id);
 const view = new BoardView($('view'));
@@ -42,10 +42,12 @@ function newGame(seed) {
   view.setBoard(board);
   // URLに &target=8 を付けると8点で勝つ短いゲームになる
   const tq = Number(new URLSearchParams(location.search).get('target'));
-  state = createGame(board, PLAYERS, { target: tq >= 3 && tq <= 15 ? tq : 10 });
+  // 手番の順：全員がサイコロを振り、出目の大きい順（同じ盤面の番号なら、いつも同じ結果）
+  const ord = rollForOrder(PLAYERS.length, makeRng((seed ^ 0x0d1ce) >>> 0));
+  state = createGame(board, PLAYERS, { target: tq >= 3 && tq <= 15 ? tq : 10, order: ord.order, orderRolls: ord.rounds });
   $('target').textContent = state.target;
   mode = null;
-  dlg = null;
+  dlg = { kind: 'order' };
   rollHistory = [];
   lookingAtBoard = false;
   gameNo++;
@@ -60,7 +62,9 @@ function newGame(seed) {
   const bad = redNumbersAdjacent(board);
   $('check').textContent = bad.length === 0 ? '✓ 6と8は隣り合っていません' : `✗ 6と8が隣り合っています（${bad.length}組）`;
   log.length = 0;
-  addLog('新しい谷ができました。最初の配置を始めます。');
+  addLog('新しい谷ができました。');
+  addLog(`順番決めのサイコロ：${state.order.map((p, i) => `${i + 1}番 ${pname(state.players[p])}`).join(' → ')}`);
+  addLog('最初の配置を始めます。');
   $('result').textContent = '―';
   render();
 }
@@ -193,7 +197,8 @@ function render(gains = {}) {
       .join('') +
     `<div class="bank">銀行の残り：${RES_KEYS.map((k) => `${RESOURCES[k].name}${state.bank[k]}`).join('　')}</div>`;
 
-  $('players').innerHTML = state.players
+  const turnOrder = state.order ?? state.players.map((p) => p.id);
+  $('players').innerHTML = turnOrder.map((id) => state.players[id])
     .map((p) => {
       const chips = RES_KEYS.map((k) => {
         const n = p.hand[k];
@@ -203,8 +208,10 @@ function render(gains = {}) {
       // ほかの人は手札の枚数だけ見せる（中身・点数・巻物は見せない）。勝負がついたら結果表で全部見せる
       const open = p.id === viewer() || state.phase === 'over' || !!debugMode;
       const cls = `pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}${p.id === viewer() ? ' me' : ''}`;
-      if (!open) return `<div class="${cls}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}<small>手札${handTotal(p.hand)}枚</small></div></div>`;
-      return `<div class="${cls}"><div class="nm"><i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${chips}</div></div>`;
+      // 使った用心棒の数と、最長の山道・最強の用心棒団の持ち主は、みんなに見える
+      const od = `<span class="od" title="手番の順">${turnOrder.indexOf(p.id) + 1}番</span>`;
+      if (!open) return `<div class="${cls}"><div class="nm">${od}<i style="background:${p.color.hex}"></i>${pname(p)}${knightBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}枚</small></div></div>`;
+      return `<div class="${cls}"><div class="nm">${od}<i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${chips}</div></div>`;
     })
     .join('');
 
@@ -274,9 +281,13 @@ function pointBadge(p) {
 }
 function bonusBadges(p) {
   let h = '';
-  if (state.longestRoad?.player === p.id) h += `<span class="bn" title="最長の山道（${state.longestRoad.length}本）＋2点">山道${state.longestRoad.length}</span>`;
-  if (state.strongestGuard?.player === p.id) h += `<span class="bn" title="最強の用心棒団（${state.strongestGuard.count}人）＋2点">用心棒団</span>`;
+  if (state.longestRoad?.player === p.id) h += `<span class="bn" title="最長の山道（${state.longestRoad.length}本）＋2点">最長山道${state.longestRoad.length}</span>`;
+  if (state.strongestGuard?.player === p.id) h += `<span class="bn" title="最強の用心棒団（${state.strongestGuard.count}人）＋2点">最強用心棒</span>`;
   return h;
+}
+
+function knightBadge(p) {
+  return p.knights ? `<span class="kn" title="使った用心棒 ${p.knights}人">用心棒${p.knights}</span>` : '';
 }
 
 function scrollBadge(p) {
@@ -317,8 +328,25 @@ function diceHtml() {
       `<div class="note" style="margin-top:8px">最近の出目（左が新しい）</div><div class="rhs">${recent || 'まだ振っていません'}</div><div class="foot"><button data-a="close">閉じる</button></div>`;
   }
 
+// 順番決めのサイコロ（ゲームの最初に出す）
+const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+function orderHtml() {
+  const rounds = state.orderRolls || [];
+  const rows = rounds.map((r, i) => {
+    const cells = Object.entries(r).map(([p, d]) => {
+      const pl = state.players[p];
+      return `<div class="orow"><i style="background:${pl.color.hex}"></i><span class="on">${pname(pl)}</span><span class="dd">${DIE[d[0]]}${DIE[d[1]]}</span><b>${d[0] + d[1]}</b></div>`;
+    }).join('');
+    return `${i ? '<div class="note">同じ目の人どうしで振り直し</div>' : ''}${cells}`;
+  }).join('');
+  const list = state.order.map((p, i) => `<span class="ol"><i style="background:${state.players[p].color.hex}"></i>${i + 1}番 ${pname(state.players[p])}</span>`).join('');
+  return `<h3>順番決め</h3><div class="note">全員がサイコロを振り、出目の大きい順に手番が回ります。</div>${rows}` +
+    `<div class="olist">${list}</div><div class="note">最初の配置は 1番→${state.order.length}番、そのあと ${state.order.length}番→1番 の順です。</div><div class="foot"><button data-a="close">始める</button></div>`;
+}
+
 function dialogHtml() {
   if (dlg?.kind === 'dice') return diceHtml();
+  if (dlg?.kind === 'order') return orderHtml();
   if (busy) return '';
   if (cpuActing()) return '';
   const me = state.turn;
@@ -410,7 +438,7 @@ function dialogHtml() {
 
 $('dlg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b && dlg?.kind === 'dice' && b.dataset.a === 'close') {
+  if (b && (dlg?.kind === 'dice' || dlg?.kind === 'order') && b.dataset.a === 'close') {
     dlg = null;
     return render();
   }
@@ -720,11 +748,11 @@ if (new URLSearchParams(location.search).has('debug')) {
 // CPU：動く番がCPUなら、少し待ってから1手ずつ進める
 // =====================================================================
 function scheduleCpu() {
-  if (cpuTimer || busy || !cpuActing()) return;
+  if (cpuTimer || busy || !cpuActing() || dlg?.kind === 'order') return;
   const g = gameNo;
   cpuTimer = setTimeout(() => {
     cpuTimer = null;
-    if (g !== gameNo || busy || !cpuActing()) return;
+    if (g !== gameNo || busy || !cpuActing() || dlg?.kind === 'order') return;
     cpuStep();
   }, cpuDelay);
 }

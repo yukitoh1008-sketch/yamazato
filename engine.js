@@ -230,11 +230,14 @@ export function createGame(board, players, opts = {}) {
     buildings: {}, // 角の番号 → { owner, type: 'house' | 'manor' }
     roads: {}, // 辺の番号 → 持ち主
     robber: board.robber,
-    turn: 0, // 手番の人
+    turn: validOrder(opts.order, players.length)[0], // 手番の人
     // 'setup'＝最初の配置 / 'roll'＝サイコロを振る前 / 'main'＝交換・建設
     phase: 'setup',
     // 最初の配置：1人目→最後の人→（逆順で）最後の人→1人目
-    setup: { order: snakeOrder(players.length), index: 0, step: 'house', lastHouse: null },
+    // 手番の順（最初にサイコロを振って、出目の大きい順に決める）
+    order: validOrder(opts.order, players.length),
+    orderRolls: opts.orderRolls ?? null, // 順番決めのサイコロの記録（表示用）
+    setup: { order: snakeOrder(validOrder(opts.order, players.length)), index: 0, step: 'house', lastHouse: null },
     lastRoll: null,
     target: opts.target ?? 10, // 勝ちに必要な点数
     longestRoad: null, // 最長の山道 { player, length }
@@ -249,8 +252,35 @@ export function createGame(board, players, opts = {}) {
   };
 }
 
-function snakeOrder(n) {
-  const a = [...Array(n).keys()];
+function validOrder(order, n) {
+  const ok = Array.isArray(order) && order.length === n && [...order].sort().every((v, i) => v === i);
+  return ok ? order.slice() : [...Array(n).keys()];
+}
+
+// 手番の順：1人目→最後の人、のあとの人
+export function nextPlayer(state, p) {
+  const ord = state.order ?? [...state.players.keys()];
+  return ord[(ord.indexOf(p) + 1) % ord.length];
+}
+
+// 順番決め：全員がサイコロを2つ振り、合計の大きい順。同じ目の人どうしは振り直す
+// 返り値 { order: [人, ...], rounds: [{ 人: [目, 目], ... }, ...] }
+export function rollForOrder(n, rng = Math.random) {
+  const rounds = [];
+  const decide = (group) => {
+    if (group.length <= 1) return group;
+    const round = {};
+    for (const p of group) round[p] = rollDice(rng);
+    rounds.push(round);
+    const tot = (p) => round[p][0] + round[p][1];
+    const totals = [...new Set(group.map(tot))].sort((a, b) => b - a);
+    return totals.flatMap((t) => decide(group.filter((p) => tot(p) === t)));
+  };
+  return { order: decide([...Array(n).keys()]), rounds };
+}
+
+function snakeOrder(order) {
+  const a = order.slice();
   return [...a, ...a.slice().reverse()];
 }
 
@@ -405,7 +435,7 @@ function applyCore(state, action) {
         s.players[me.id].newScrolls[k] = 0;
       }
       s.scrollPlayed = false;
-      s.turn = (state.turn + 1) % state.players.length;
+      s.turn = nextPlayer(state, state.turn);
       s.phase = 'roll';
       return { state: s, events: [{ type: 'endTurn', player: me.id, next: s.turn }] };
     }
@@ -598,7 +628,7 @@ function placeRoad(state, { player, edge }) {
     if (s.setup.index >= s.setup.order.length) {
       // 配置が終わったら、1人目からサイコロを振って始める
       s.phase = 'roll';
-      s.turn = 0;
+      s.turn = s.setup.order[0];
       s.setup = null;
     } else {
       s.turn = s.setup.order[s.setup.index];
