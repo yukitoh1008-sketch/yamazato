@@ -4,10 +4,10 @@ import {
   legalHouseSpots, legalRoadSpots, legalUpgradeSpots, canAfford, piecesLeft, buildingPoints, COSTS, BUILD_NAMES,
   SCROLLS, SCROLL_KEYS, tradeRate, playableScrolls, robberVictims,
   scoreBreakdown, longestRoadLength, makeRng, rollForOrder,
-} from './engine.js?v=5161fa04';
-import { BoardView } from './board3d.js?v=5161fa04';
-import { PiecesLayer } from './pieces3d.js?v=5161fa04';
-import { decide } from './cpu.js?v=5161fa04';
+} from './engine.js?v=3bb9e8ed';
+import { BoardView } from './board3d.js?v=3bb9e8ed';
+import { PiecesLayer, playerMark } from './pieces3d.js?v=3bb9e8ed';
+import { decide } from './cpu.js?v=3bb9e8ed';
 
 const $ = (id) => document.getElementById(id);
 const view = new BoardView($('view'));
@@ -36,6 +36,8 @@ const cardsText = (c) => Object.entries(c).filter(([, n]) => n > 0).map(([k, n])
 const log = [];
 
 const pname = (p) => (p.cpu ? `${p.name}` : `${p.name}（${p.color.name}）`);
+// 色の丸の中に1文字（朱・藍・山・白）。色が見分けにくくても分かるように
+const markHtml = (p) => `<i class="pm" style="background:${p.color.hex};color:${p.color.key === 'shiro' || p.color.key === 'yamabuki' ? '#2b2116' : '#fff'}">${playerMark(p.color)}</i>`;
 
 function newGame(seed) {
   const board = generateBoard(seed);
@@ -62,9 +64,11 @@ function newGame(seed) {
   const bad = redNumbersAdjacent(board);
   $('check').textContent = bad.length === 0 ? '✓ 6と8は隣り合っていません' : `✗ 6と8が隣り合っています（${bad.length}組）`;
   log.length = 0;
-  addLog('新しい谷ができました。');
-  addLog(`順番決めのサイコロ：${state.order.map((p, i) => `${i + 1}番 ${pname(state.players[p])}`).join(' → ')}`);
-  addLog('最初の配置を始めます。');
+  $('toasts').innerHTML = '';
+  lastTurnSeen = null;
+  addLog('新しい谷ができました。', false);
+  addLog(`順番決めのサイコロ：${state.order.map((p, i) => `${i + 1}番 ${pname(state.players[p])}`).join(' → ')}`, false);
+  addLog('最初の配置を始めます。', false);
   $('result').textContent = '―';
   render();
 }
@@ -83,10 +87,53 @@ const cpuActing = () => {
 // 手札や村の名所を見てよい人（人が1人ならその人、何人かで回すときは手番の人）
 const viewer = () => (HUMANS === 1 ? 0 : state.turn);
 
-function addLog(text) {
+function addLog(text, toast = true) {
   log.unshift(text);
-  log.length = Math.min(log.length, 9);
-  $('logRows').innerHTML = log.map((t) => `<div class="row">${t}</div>`).join('');
+  log.length = Math.min(log.length, 40);
+  $('logRows').innerHTML = log.slice(0, 9).map((t) => `<div class="row">${t}</div>`).join('');
+  if (toast) showToast(text);
+}
+
+// さっき起きたことを、盤面の上に数秒だけ出す（スマホだけ。PCは右上の「できごと」に出ている）
+function showToast(text) {
+  const box = $('toasts');
+  if (getComputedStyle(box).display === 'none') return;
+  const t = document.createElement('div');
+  t.className = `t${/あなた/.test(text) ? ' mine' : ''}`;
+  t.textContent = text;
+  t.onclick = openLog;
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.classList.add('out'), 3600);
+  setTimeout(() => t.remove(), 4100);
+}
+function openLog() {
+  if (!state) return;
+  dlg = { kind: 'log' };
+  closeMenu();
+  renderDialog();
+}
+// 建てる物の早見表（メニューか、建てるボタンの長押しで開く）
+function openCosts() {
+  if (!state) return;
+  dlg = { kind: 'costs' };
+  closeMenu();
+  renderDialog();
+}
+function costsHtml() {
+  const row = (name, cost, what) => `<tr><td><b>${name}</b></td><td>${cost}</td><td>${what}</td></tr>`;
+  const c = (kind) => RES_KEYS.filter((k) => COSTS[kind][k]).map((k) => resTag(k, COSTS[kind][k])).join('');
+  return `<h3>建てる物の早見表</h3><div class="note">10点で勝ち。建てるボタンを長押ししても開きます。</div><table class="costs">` +
+    row('山道', c('road'), '家と家をつなぐ。5本以上いちばん長くつなぐと「最長の山道」＋2点') +
+    row('家', c('house'), '＋1点。山道の先の角に建てる（となりの角は空ける）。接するマスの数字が出たら資源1枚') +
+    row('屋敷', c('manor'), '家を建て替える。家の1点が2点に。資源が2枚ずつになる') +
+    row('巻物', c('scroll'), '1枚引く。用心棒・山道普請・豊作・買い占め・村の名所（1点）。使えるのは次の手番から') +
+    `</table><div class="note" style="margin-top:8px">交換：銀行は同じ資源4枚で1枚。宿場に家があれば3枚（なんでも）か2枚（その資源）で1枚。<br>7が出たら：手札8枚以上の人は半分を捨て、出した人が山賊を動かす。<br>用心棒を3人以上いちばん多く使うと「最強の用心棒団」＋2点。</div>` +
+    `<div class="foot"><button data-a="close">閉じる</button></div>`;
+}
+
+function logHtml() {
+  return `<h3>できごとの記録</h3><div class="note">新しいものが上です（最近の${log.length}件）。</div><div class="logall">${log.map((t) => `<div class="row">${t}</div>`).join('')}</div><div class="foot"><button data-a="close">閉じる</button></div>`;
 }
 
 // 今、どこが押せるか（光らせる場所）
@@ -124,6 +171,7 @@ function buildBlock(kind) {
 function guideText() {
   const me = state.players[state.turn];
   if (busy) return '';
+  if (pendingPick) return '大きくなっている場所でよければ、下のボタンで確定してください（ほかの場所も選べます）';
   if (cpuActing() && state.phase !== 'over') {
     const a = state.players[actor()];
     if (state.offer) return `${pname(a)}が交換の返事を考えています…`;
@@ -173,7 +221,9 @@ function loadSaved(seed) {
     $('check').textContent = bad.length === 0 ? '✓ 6と8は隣り合っていません' : `✗ 6と8が隣り合っています（${bad.length}組）`;
     log.length = 0;
     log.push(...(d.log || []));
-    addLog('読み込み直したので、続きから再開しました。');
+    $('toasts').innerHTML = '';
+    addLog('読み込み直したので、続きから再開しました。', false);
+    lastTurnSeen = state.turn;
     $('result').textContent = d.result || '―';
     render();
     return true;
@@ -210,8 +260,8 @@ function render(gains = {}) {
       const cls = `pc${p.id === state.turn ? ' turn' : ''}${p.cpu ? ' cpu' : ''}${p.id === viewer() ? ' me' : ''}`;
       // 使った用心棒の数と、最長の山道・最強の用心棒団の持ち主は、みんなに見える
       const od = `<span class="od" title="手番の順">${turnOrder.indexOf(p.id) + 1}番</span>`;
-      if (!open) return `<div class="${cls}"><div class="nm">${od}<i style="background:${p.color.hex}"></i>${pname(p)}${knightBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}枚</small></div></div>`;
-      return `<div class="${cls}"><div class="nm">${od}<i style="background:${p.color.hex}"></i>${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${chips}</div></div>`;
+      if (!open) return `<div class="${cls}"><div class="nm">${od}${markHtml(p)}${pname(p)}${knightBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}枚</small></div></div>`;
+      return `<div class="${cls}"><div class="nm">${od}${markHtml(p)}${pname(p)}${pointBadge(p)}${scrollBadge(p)}${bonusBadges(p)}<small>手札${handTotal(p.hand)}</small></div><div class="hand">${chips}</div></div>`;
     })
     .join('');
 
@@ -219,6 +269,10 @@ function render(gains = {}) {
   $('who').textContent = `${pname(me)}の手番`;
   const lock = cpuActing();
   $('btnRoll').disabled = busy || lock || state.phase !== 'roll';
+  // 押してほしいボタンを光らせる（サイコロ）
+  $('btnRoll').classList.toggle('go', !$('btnRoll').disabled);
+  announceTurn();
+  markCosts();
   $('btnEnd').disabled = busy || lock || state.phase !== 'main' || !!state.offer;
 
   // 建設ボタン
@@ -241,11 +295,45 @@ function render(gains = {}) {
   $('guide').style.display = $('guide').textContent ? '' : 'none';
 
   const spots = currentSpots();
+  const spotKey = spots ? JSON.stringify(spots) : '';
+  if (spotKey !== lastSpotKey) pendingPick = null; // 置ける場所が変わったら、選びかけは取り消す
   if (spots) pieces.showSpots(spots, me.color.hex);
   else pieces.clearSpots();
+  if (spotKey !== lastSpotKey) {
+    lastSpotKey = spotKey;
+    // 置ける場所が集まっていれば、そこへ寄る。選び終わったら元の見え方に戻す
+    const b = spots && pieces.spotBounds();
+    if (b) view.focusOn(b.cx, b.cz, b.r);
+    else view.focusRestore();
+  }
+  if (pendingPick) pieces.selectSpot(pendingPick);
+  renderConfirm();
   renderDialog();
   fitBoard();
   scheduleCpu();
+}
+
+// 人の番が回ってきたら、大きく知らせる（スマホは短く震わせる）
+let lastTurnSeen = null;
+let turnTimer = null;
+function announceTurn() {
+  if (dlg?.kind === 'order' || state.phase === 'over') return;
+  if (state.turn === lastTurnSeen) return;
+  lastTurnSeen = state.turn;
+  const p = state.players[state.turn];
+  if (p.cpu) return;
+  const el = $('yourTurn');
+  el.textContent = HUMANS === 1 ? 'あなたの番です' : `${pname(p)}の番です`;
+  el.classList.add('show');
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => el.classList.remove('show'), 1600);
+  try { navigator.vibrate?.(120); } catch {}
+}
+
+// 建てるボタン：足りない資源の札を薄くする（見ている人の手札で数える）
+function markCosts() {
+  const hand = state.players[HUMANS === 1 ? viewer() : state.turn].hand;
+  document.querySelectorAll('#build .c[data-k]').forEach((c) => c.classList.toggle('lack', hand[c.dataset.k] < Number(c.dataset.n)));
 }
 
 // スマホ：盤面を、まわりのパネルに隠れない「空いている所」の真ん中に寄せる
@@ -253,17 +341,25 @@ function fitBoard() {
   const W = window.innerWidth, H = window.innerHeight;
   const vis = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
   const landscapePhone = W > H && H <= 520;
-  if (W > 900 && !landscapePhone) return view.setFreeArea(0, 0, 0, 0);
+  if (W > 900 && !landscapePhone) {
+    $('players').style.bottom = '';
+    return view.setFreeArea(0, 0, 0, 0);
+  }
   if (landscapePhone) {
+    $('toasts').style.top = '';
+    $('players').style.bottom = '';
     // 横向き：左の列（操作・手札）と右の列（建てる・サイコロ）のあいだ
     const left = Math.max($('top').getBoundingClientRect().right, $('players').getBoundingClientRect().right);
     const right = W - Math.min($('build').getBoundingClientRect().left, $('actions').getBoundingClientRect().left);
     const top = vis($('guide')) ? $('guide').getBoundingClientRect().bottom : 0;
     return view.setFreeArea(top, 0, left, right);
   }
-  // 縦向き：上の案内と下の手札のあいだ
+  // 縦向き：上の案内と下の手札のあいだ。手札の欄は「建てる」の欄（高さが変わる）のすぐ上に置く
+  const below = vis($('build')) ? $('build') : $('actions');
+  $('players').style.bottom = `${H - below.getBoundingClientRect().top + 6}px`;
   let top = $('top').getBoundingClientRect().bottom;
   if (vis($('guide'))) top = Math.max(top, $('guide').getBoundingClientRect().bottom);
+  $('toasts').style.top = `${top + 6}px`;
   const bottom = H - $('players').getBoundingClientRect().top;
   view.setFreeArea(top, bottom, 0, 0);
 }
@@ -306,6 +402,12 @@ function renderDialog() {
   if (html) $('dlg').innerHTML = html;
 }
 
+// 交換のまとめ：「渡す（赤）→ もらう（緑）」
+function tradeSum(give, get) {
+  const chips = (c) => RES_KEYS.filter((k) => c[k] > 0).map((k) => resTag(k, c[k])).join('') || '<span class="none">なし</span>';
+  return `<div class="tsum"><div class="g"><small>渡す</small>${chips(give)}</div><b>→</b><div class="w"><small>もらう</small>${chips(get)}</div></div>`;
+}
+
 function counterRows(sel, max, prefix, label = (k) => `持っている ${max(k)}`) {
   return RES_KEYS.map((k) => `<div class="row">${resTag(k)}<button data-a="${prefix}-" data-k="${k}" ${sel[k] ? '' : 'disabled'}>−</button><span class="n">${sel[k] || 0}</span><button data-a="${prefix}+" data-k="${k}" ${(sel[k] || 0) < max(k) ? '' : 'disabled'}>＋</button><span class="have">${label(k)}</span></div>`).join('');
 }
@@ -335,11 +437,11 @@ function orderHtml() {
   const rows = rounds.map((r, i) => {
     const cells = Object.entries(r).map(([p, d]) => {
       const pl = state.players[p];
-      return `<div class="orow"><i style="background:${pl.color.hex}"></i><span class="on">${pname(pl)}</span><span class="dd">${DIE[d[0]]}${DIE[d[1]]}</span><b>${d[0] + d[1]}</b></div>`;
+      return `<div class="orow">${markHtml(pl)}<span class="on">${pname(pl)}</span><span class="dd">${DIE[d[0]]}${DIE[d[1]]}</span><b>${d[0] + d[1]}</b></div>`;
     }).join('');
     return `${i ? '<div class="note">同じ目の人どうしで振り直し</div>' : ''}${cells}`;
   }).join('');
-  const list = state.order.map((p, i) => `<span class="ol"><i style="background:${state.players[p].color.hex}"></i>${i + 1}番 ${pname(state.players[p])}</span>`).join('');
+  const list = state.order.map((p, i) => `<span class="ol">${markHtml(state.players[p])}${i + 1}番 ${pname(state.players[p])}</span>`).join('');
   return `<h3>順番決め</h3><div class="note">全員がサイコロを振り、出目の大きい順に手番が回ります。</div>${rows}` +
     `<div class="olist">${list}</div><div class="note">最初の配置は 1番→${state.order.length}番、そのあと ${state.order.length}番→1番 の順です。</div><div class="foot"><button data-a="close">始める</button></div>`;
 }
@@ -347,6 +449,8 @@ function orderHtml() {
 function dialogHtml() {
   if (dlg?.kind === 'dice') return diceHtml();
   if (dlg?.kind === 'order') return orderHtml();
+  if (dlg?.kind === 'log') return logHtml();
+  if (dlg?.kind === 'costs') return costsHtml();
   if (busy) return '';
   if (cpuActing()) return '';
   const me = state.turn;
@@ -378,7 +482,7 @@ function dialogHtml() {
     const to = state.players[o.to];
     const can = RES_KEYS.every((k) => to.hand[k] >= (o.get[k] || 0));
     return `<h3>${pname(to)}への交換の申し出</h3><div class="note">${pname(state.players[o.from])}から</div>` +
-      `<div class="row">受け取る：${cardsText(o.give)}</div><div class="row">渡す：${cardsText(o.get)}</div>` +
+      `<div class="note">${pname(to)}から見た交換です。</div>${tradeSum(o.get, o.give)}` +
       (can ? '' : '<div class="note">渡す資源が足りないので受けられません</div>') +
       `<div class="foot"><button data-a="cancelOffer">取り下げる（${pname(state.players[o.from])}）</button><button data-a="decline">断る</button><button class="go" data-a="accept" ${can ? '' : 'disabled'}>受ける</button></div>`;
   }
@@ -402,7 +506,8 @@ function dialogHtml() {
       }).join('');
       const ok = lots > 0 && lots === want;
       const msg = !lots ? '出す資源を選んでください' : want < lots ? `あと${lots - want}枚、もらう資源を選べます` : `${lots}枚もらいます`;
-      return `<h3>交換する</h3>${tabs}<div class="note">出す資源（宿場に家があると枚数が減ります。何種類でも一度に出せます）</div>${giveRows}<div class="note">もらう資源　<b>${msg}</b></div>${getRows}` +
+      return `<h3>交換する</h3>${tabs}<div class="sec give"><div class="sh">渡す <small>銀行・宿場へ出す資源（宿場に家があると枚数が減ります）</small></div>${giveRows}</div><div class="tarrow">▼</div>` +
+        `<div class="sec get"><div class="sh">もらう <small>${msg}</small></div>${getRows}</div>${tradeSum(dlg.bgive, dlg.bget)}` +
         `<div class="foot"><button data-a="bclear">やり直す</button><button data-a="close">閉じる</button><button class="go" data-a="bankTrade" ${ok ? '' : 'disabled'}>まとめて交換する</button></div>`;
     }
     const others = state.players.filter((p) => p.id !== me);
@@ -410,7 +515,8 @@ function dialogHtml() {
     const getN = Object.values(dlg.get2).reduce((a, x) => a + x, 0);
     return `<h3>交換する</h3>${tabs}<div class="note">相手</div><div class="pick">` +
       others.map((p) => `<button data-a="to" data-p="${p.id}" class="${dlg.to === p.id ? 'on' : ''}">${pname(p)}</button>`).join('') + '</div>' +
-      `<div class="note">出す資源</div>${counterRows(dlg.give2, (k) => hand[k], 'g')}<div class="note">ほしい資源</div>${counterRows(dlg.get2, () => 9, 'w', () => '')}<div class="note">相手が持っていないものは、受けてもらえません。</div>` +
+      `<div class="sec give"><div class="sh">渡す <small>相手にあげる資源</small></div>${counterRows(dlg.give2, (k) => hand[k], 'g')}</div><div class="tarrow">▼</div>` +
+      `<div class="sec get"><div class="sh">もらう <small>相手からほしい資源</small></div>${counterRows(dlg.get2, () => 9, 'w', () => '')}</div>${tradeSum(dlg.give2, dlg.get2)}<div class="note">相手が持っていないものは、受けてもらえません。</div>` +
       `<div class="foot"><button data-a="close">閉じる</button><button class="go" data-a="offer" ${dlg.to != null && giveN && getN ? '' : 'disabled'}>持ちかける</button></div>`;
   }
   if (dlg.kind === 'scrolls') {
@@ -438,7 +544,7 @@ function dialogHtml() {
 
 $('dlg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b && (dlg?.kind === 'dice' || dlg?.kind === 'order') && b.dataset.a === 'close') {
+  if (b && ['dice', 'order', 'log', 'costs'].includes(dlg?.kind) && b.dataset.a === 'close') {
     dlg = null;
     return render();
   }
@@ -558,7 +664,43 @@ function extraEvents(events) {
   }
 }
 
+// スマホ（指で操作する画面）では、押した場所をいったん選ぶだけにして、「ここに建てる」で確定する
+let pendingPick = null;
+let lastSpotKey = '';
+const needConfirm = () => matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900;
+const samePick = (a, b) => a && b && a.kind === b.kind && a.id === b.id;
+const CONFIRM_TEXT = { house: 'ここに家を建てる', road: 'ここに山道を置く', manor: 'この家を屋敷にする', hex: 'ここへ山賊を動かす' };
+function renderConfirm() {
+  const box = $('confirm');
+  if (!pendingPick) return (box.style.display = 'none');
+  $('cfYes').textContent = CONFIRM_TEXT[pendingPick.kind] || '確定する';
+  box.style.display = 'flex';
+  // 「サイコロ・手番を終える」の欄の上に重ねる（親指の届く所）
+  const r = $('actions').getBoundingClientRect();
+  Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, minHeight: `${r.height}px` });
+}
+$('cfYes').onclick = () => {
+  const p = pendingPick;
+  pendingPick = null;
+  if (p) doPick(p);
+};
+$('cfNo').onclick = () => {
+  pendingPick = null;
+  pieces.selectSpot(null);
+  render();
+};
+
 view.onPick = (pick) => {
+  if (busy || !pick || cpuActing()) return;
+  if (needConfirm() && !samePick(pendingPick, pick)) {
+    pendingPick = pick;
+    return render();
+  }
+  pendingPick = null;
+  doPick(pick);
+};
+
+function doPick(pick) {
   if (busy || !pick || cpuActing()) return;
   const me = state.turn;
   const who = pname(state.players[me]);
@@ -589,14 +731,14 @@ view.onPick = (pick) => {
     addLog(`${who}：家を建てた → ${ev.payouts.map((p) => RESOURCES[p.res].name).join('・')}を1枚ずつもらった`);
     gains = { [me]: Object.fromEntries(ev.payouts.map((p) => [p.res, true])) };
   } else addLog(`${who}：${BUILD_NAMES[ev.kind]}を${ev.kind === 'manor' ? '建てた（家を建て替え）' : ev.kind === 'road' ? '置いた' : '建てた'}`);
-  if (ev.setupDone) addLog('最初の配置が終わりました。あなた（朱）からサイコロを振ります。');
+  if (ev.setupDone) addLog(`最初の配置が終わりました。1番の${pname(state.players[state.turn])}からサイコロを振ります。`);
 
   // 続けて同じ物を建てられるなら選んだままにする
   if (mode && buildBlock(mode)) mode = null;
   if (mode === 'house' || mode === 'manor') mode = null;
   render(gains);
   if (Object.keys(gains).length) setTimeout(() => render(), 900);
-};
+}
 view.onPickHover = (obj) => pieces.setHoverSpot(obj);
 
 async function doRoll(fromCpu = false, cpuDice = null) {
@@ -683,10 +825,12 @@ view.onHover = (h, x, y) => {
 };
 
 // 建設ボタンに必要な資源を書く
+// 「木1 粘1」のように、何が何枚いるかを文字で書く
+const costChips = (kind) => Object.entries(COSTS[kind])
+  .map(([k, n]) => `<span class="c" data-k="${k}" data-n="${n}" style="background:${RESOURCES[k].color}" title="${RESOURCES[k].name}${n}枚">${RESOURCES[k].name[0]}${n}</span>`)
+  .join('');
 for (const kind of ['road', 'house', 'manor']) {
-  const cost = Object.entries(COSTS[kind])
-    .map(([k, n]) => `<span class="c" style="background:${RESOURCES[k].color}">${RESOURCES[k].name}${n > 1 ? n : ''}</span>`)
-    .join('');
+  const cost = costChips(kind);
   $(`b_${kind}`).innerHTML = `<b>${BUILD_NAMES[kind]}</b><span class="cs">${cost}</span>`;
   $(`b_${kind}`).onclick = () => chooseBuild(kind);
 }
@@ -694,7 +838,7 @@ for (const kind of ['road', 'house', 'manor']) {
 $('btnNew').onclick = () => !busy && newGame(Math.floor(Math.random() * 1e6));
 $('btnTop').onclick = () => view.topView();
 $('btnObl').onclick = () => view.obliqueView();
-$('b_scroll').innerHTML = `<b>巻物</b><span class="cs">${Object.keys(COSTS.scroll).map((k) => `<span class="c" style="background:${RESOURCES[k].color}">${RN(k)}</span>`).join('')}</span>`;
+$('b_scroll').innerHTML = `<b>巻物</b><span class="cs">${costChips('scroll')}</span>`;
 $('b_scroll').onclick = buyScroll;
 $('b_trade').onclick = () => {
   mode = null;
@@ -741,7 +885,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     addLog('（確認用）資源と巻物を配りました');
     render();
   };
-  $('top').appendChild(b);
+  $('mbtns').appendChild(b);
 }
 
 // =====================================================================
@@ -851,7 +995,7 @@ function describeCpu(ev, who, before) {
     cpuDelay = speeds[i][0];
     b.textContent = `CPUの速さ：${speeds[i][1]}`;
   };
-  $('top').insertBefore(b, $('check'));
+  $('mbtns').appendChild(b);
 }
 
 // 全画面（Android の Chrome などで使える。iPhone の Safari は対応していないので出さない）
@@ -876,7 +1020,7 @@ function describeCpu(ev, who, before) {
     };
     document.addEventListener('fullscreenchange', () => { label(); setTimeout(() => state && fitBoard(), 300); });
     document.addEventListener('webkitfullscreenchange', label);
-    $('top').insertBefore(b, $('check'));
+    $('mbtns').appendChild(b);
   }
 }
 
@@ -890,10 +1034,58 @@ function describeCpu(ev, who, before) {
     renderDialog();
   };
   b.onclick = open;
-  $('top').insertBefore(b, $('check'));
+  $('mbtns').appendChild(b);
   $('result').style.cursor = 'pointer';
   $('result').title = '出目の記録を見る';
   $('result').addEventListener('click', open);
+}
+
+// メニュー：開け閉め。中のボタンを押したら閉じる（CPUの速さだけは何度も押せるよう開いたまま）
+function closeMenu() {
+  $('menu').classList.remove('open');
+  $('btnMenu').setAttribute('aria-expanded', 'false');
+}
+{
+  const b = document.createElement('button');
+  b.textContent = 'できごとの記録';
+  b.onclick = openLog;
+  $('mbtns').appendChild(b);
+  const c = document.createElement('button');
+  c.textContent = '建てる物の早見表';
+  c.onclick = openCosts;
+  $('mbtns').appendChild(c);
+  // 建てるボタンを長押し（0.5秒）すると早見表。長押しのあとの「押した」は取り消す
+  for (const id of ['b_road', 'b_house', 'b_manor', 'b_scroll']) {
+    const el = $(id);
+    let timer = null;
+    let fired = false;
+    const parent = el.parentElement; // 押せないボタンでも長押しできるよう、欄で受ける
+    parent.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') !== el) return;
+      fired = false;
+      timer = setTimeout(() => { fired = true; openCosts(); }, 500);
+    });
+    const stop = () => clearTimeout(timer);
+    parent.addEventListener('pointerup', stop);
+    parent.addEventListener('pointerleave', stop);
+    parent.addEventListener('pointercancel', stop);
+    el.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); fired = false; } }, true);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  $('btnMenu').onclick = (e) => {
+    e.stopPropagation();
+    const open = !$('menu').classList.contains('open');
+    $('menu').classList.toggle('open', open);
+    $('btnMenu').setAttribute('aria-expanded', String(open));
+  };
+  $('mbtns').addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (t && !t.textContent.startsWith('CPUの速さ')) closeMenu();
+  });
+  // メニューの外（盤面など）を押したら閉じる
+  document.addEventListener('pointerdown', (e) => {
+    if ($('menu').classList.contains('open') && !e.target.closest('#menu, #btnMenu')) closeMenu();
+  });
 }
 
 const q = Number(new URLSearchParams(location.search).get('seed'));

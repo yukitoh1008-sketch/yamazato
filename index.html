@@ -15,15 +15,23 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #c8d4dc; font-family: 'Yu Gothic UI', 'Hiragino Sans', sans-serif; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .panel { position: fixed; background: rgba(32, 26, 18, 0.8); color: #f3ead8; border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(4px); font-size: 13px; }
-  #top { left: 12px; top: 12px; max-width: 330px; }
-  #top h1 { margin: 0 0 4px; font-size: 18px; font-family: 'Yu Mincho', 'Hiragino Mincho ProN', serif; letter-spacing: 0.08em; }
-  #top .sub { opacity: 0.75; font-size: 12px; margin-bottom: 8px; }
-  #top .help { opacity: 0.7; font-size: 11px; margin-top: 4px; }
+  #top { left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; }
+  #top h1 { margin: 0; font-size: 17px; font-family: 'Yu Mincho', 'Hiragino Mincho ProN', serif; letter-spacing: 0.08em; white-space: nowrap; }
+  #btnMenu { margin: 0; padding: 8px 12px; font-weight: bold; min-height: 40px; }
+  #btnMenu[aria-expanded="true"] { background: #ffd76a; }
+  /* メニュー：押すと開く。中にボタン・地形・銀行の残り・遊び方 */
+  #menu { left: 12px; top: 66px; width: 320px; max-width: calc(100% - 48px); max-height: calc(100% - 90px); overflow: auto; display: none; z-index: 15; box-sizing: border-box; }
+  #menu.open { display: block; }
+  #menu .sub { opacity: 0.75; font-size: 12px; margin-bottom: 8px; }
+  #menu .help { opacity: 0.7; font-size: 11px; margin-top: 8px; }
+  #mbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #mbtns button { margin: 0; min-height: 40px; }
   button { white-space: nowrap; background: #e9dfc8; color: #2b2116; border: 0; border-radius: 6px; padding: 6px 10px; margin: 0 6px 6px 0; font: inherit; cursor: pointer; }
   button:hover:not(:disabled) { background: #fff4dc; }
-  button:disabled { opacity: 0.4; cursor: default; }
+  /* 押せないボタンは灰色にして目立たせない（黄色いまま薄くすると押せるように見える） */
+  button:disabled, #btnRoll:disabled { background: #5b544a; color: #b9af9c; opacity: 0.55; cursor: default; box-shadow: none; animation: none; }
   #check { font-size: 12px; }
-  #legend { left: 12px; top: 196px; font-size: 12px; }
+  #legend { font-size: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.15); }
   #legend div { display: flex; align-items: center; gap: 6px; line-height: 1.65; }
   #legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
   #legend .bank { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.15); display: block; }
@@ -106,13 +114,55 @@
   #trouble > div { max-width: 300px; padding: 18px; text-align: center; background: rgba(50, 40, 28, 0.95); border-radius: 10px; }
   #trouble p { font-size: 13px; opacity: 0.8; }
   #trouble button { background: #ffd76a; font-weight: bold; font-size: 15px; padding: 10px 18px; }
+  /* さっき起きたこと：盤面の上に数秒だけ流す（押すと記録の一覧） */
+  #toasts { position: fixed; left: 50%; transform: translateX(-50%); top: 70px; width: min(420px, calc(100% - 24px)); display: none; flex-direction: column; align-items: center; gap: 4px; z-index: 12; pointer-events: none; }
+  #toasts .t { pointer-events: auto; cursor: pointer; background: rgba(32, 26, 18, 0.86); color: #f3ead8; border-radius: 8px; padding: 5px 10px; font-size: 12.5px; line-height: 1.45; max-width: 100%; box-sizing: border-box; transition: opacity 0.4s, transform 0.4s; }
+  #toasts .t.out { opacity: 0; transform: translateY(-6px); }
+  #toasts .t.mine { border: 1px solid rgba(255, 215, 106, 0.7); }
+  /* 自分の番の知らせ */
+  #yourTurn { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.9); z-index: 18; pointer-events: none; opacity: 0; background: rgba(60, 44, 18, 0.92); color: #ffe7a6; border: 2px solid #ffd76a; border-radius: 14px; padding: 14px 26px; font-size: 22px; font-weight: bold; font-family: 'Yu Mincho', 'Hiragino Mincho ProN', serif; letter-spacing: 0.1em; white-space: nowrap; transition: opacity 0.3s, transform 0.3s; }
+  #yourTurn.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #btnRoll.go, #btnEnd.go { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 215, 106, 0.85); } 50% { box-shadow: 0 0 0 7px rgba(255, 215, 106, 0); } }
+  #build button .c.lack { opacity: 0.35; outline: 1px dashed rgba(255,255,255,0.7); outline-offset: -1px; }
+  #dlg .logall .row { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 4px 0; font-size: 13px; line-height: 1.5; }
+  /* プレイヤーの印（色の丸に1文字） */
+  i.pm, .pc .nm i.pm, .orow i.pm, .ol i.pm { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: bold; line-height: 1; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); flex: none; font-family: 'Yu Mincho', 'Hiragino Mincho ProN', serif; }
+  /* 置く前の確認（スマホ） */
+  #confirm { display: none; position: fixed; z-index: 16; box-sizing: border-box; align-items: center; justify-content: center; gap: 8px; padding: 8px; background: rgba(60, 44, 18, 0.96); border: 1px solid rgba(255, 215, 106, 0.7); }
+  #confirm button { margin: 0; min-height: 44px; padding: 8px 12px; }
+  #confirm .go { background: #ffd76a; font-weight: bold; flex: 1; font-size: 15px; }
+  /* 交換：渡す（赤）→ もらう（緑） */
+  #dlg .sec { border-radius: 8px; padding: 4px 8px 6px; margin: 4px 0; }
+  #dlg .sec.give { background: rgba(212, 85, 63, 0.16); border-left: 4px solid #d4553f; }
+  #dlg .sec.get { background: rgba(63, 154, 90, 0.16); border-left: 4px solid #3f9a5a; }
+  #dlg .sec .sh { font-weight: bold; font-size: 14px; margin: 2px 0 4px; }
+  #dlg .sec.give .sh { color: #ff9c86; }
+  #dlg .sec.get .sh { color: #8fdca4; }
+  #dlg .sec .sh small { font-weight: normal; opacity: 0.8; font-size: 11.5px; margin-left: 6px; color: #f3ead8; }
+  #dlg .tarrow { text-align: center; font-size: 12px; opacity: 0.6; line-height: 1; }
+  #dlg .tsum { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; padding: 6px 8px; background: rgba(255,255,255,0.06); border-radius: 8px; }
+  #dlg .tsum > div { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-height: 24px; }
+  #dlg .tsum small { width: 100%; font-size: 11px; }
+  #dlg .tsum .g small { color: #ff9c86; }
+  #dlg .tsum .w small { color: #8fdca4; }
+  #dlg .tsum .res { color: #fff; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  #dlg .tsum b { font-size: 20px; color: #ffd76a; }
+  #dlg .tsum .none { opacity: 0.5; font-size: 12px; }
+  /* 早見表 */
+  #dlg table.costs { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  #dlg table.costs td { padding: 6px 4px; border-top: 1px solid rgba(255,255,255,0.1); vertical-align: top; }
+  #dlg table.costs td:first-child { white-space: nowrap; }
+  #dlg table.costs td:nth-child(2) { white-space: nowrap; }
+  #dlg table.costs .res { display: inline-block; color: #fff; border-radius: 4px; padding: 1px 4px; font-size: 11px; margin: 0 2px 2px 0; }
   #tip { position: fixed; pointer-events: none; display: none; background: rgba(20, 16, 10, 0.88); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
   @media (max-width: 900px) {
-    #legend, #log { display: none; }
-    #top { max-width: none; right: 8px; left: 8px; top: 8px; padding: 8px 10px; }
+    #log { display: none; }
+    #top { left: 8px; top: 8px; padding: 4px 10px 4px 4px; }
     #top h1 { font-size: 15px; }
-    #top .sub, #top .help { display: none; }
-    #top button { padding: 5px 8px; margin-bottom: 4px; font-size: 12px; }
+    #btnMenu { padding: 6px 10px; min-height: 36px; font-size: 13px; }
+    #menu { left: 8px; right: 8px; top: 54px; width: auto; max-width: none; }
+    #toasts { display: flex; }
     #players { left: 8px; right: 8px; max-width: none; bottom: 96px; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px; }
     .pc { min-width: 0; padding: 4px 6px; }
     .chip { width: 22px; }
@@ -123,7 +173,7 @@
     #btnEnd { margin: 0; }
     #actions br { display: none; }
     #check { display: none; }
-    #guide { top: 132px; left: 8px; right: 8px; transform: none; max-width: none; min-width: 0; font-size: 13px; padding: 6px 10px; }
+    #guide { top: 54px; left: 8px; right: 8px; transform: none; max-width: none; min-width: 0; font-size: 13px; padding: 6px 10px; }
     #build { left: 8px; right: 8px; bottom: 96px; flex-direction: row; justify-content: center; padding: 6px; }
     #build button { min-width: 0; flex: 1; justify-content: center; flex-wrap: wrap; padding: 4px; }
     #build button b { min-width: 0; font-size: 13px; }
@@ -131,8 +181,9 @@
     /* スマホ：必要な資源は色の点で示し、手番でない人の手札は畳んで盤面を広く見せる */
     #build button { flex-direction: column; gap: 2px; padding: 5px 2px; }
     #build button .cs { display: flex; gap: 2px; }
-    #build button .c { font-size: 0; width: 8px; height: 8px; padding: 0; border-radius: 50%; }
-    #build .pair { flex: 1.6; }
+    #build button .cs { flex-wrap: wrap; justify-content: center; max-width: 64px; }
+    #build button .c { font-size: 9.5px; padding: 0 2px; border-radius: 3px; line-height: 1.35; }
+    #build .pair { flex: 1.3; }
     #build .pair button { font-size: 11px; padding: 5px 1px; white-space: normal; }
     /* 手札：自分は1行（名前の横に資源）、ほかの人は「名前・点・枚数」だけの小さな札 */
     #players { padding: 4px; gap: 4px; }
@@ -148,11 +199,14 @@
   }
   /* スマホを横にしたとき：左に「操作と手札」、右に「建てる・サイコロ」、真ん中を盤面に空ける */
   @media (orientation: landscape) and (max-height: 520px) {
-    #legend, #log, #check, #top .sub, #top .help { display: none; }
+    #log, #check { display: none; }
+    #toasts { display: flex; top: auto; bottom: 8px; left: 198px; right: 178px; width: auto; transform: none; }
     .panel { padding: 6px 8px; }
     #top { left: 6px; right: auto; top: 6px; width: 184px; max-width: none; box-sizing: border-box; }
-    #top h1 { font-size: 14px; margin-bottom: 4px; }
-    #top button { padding: 3px 6px; margin: 0 3px 3px 0; font-size: 11px; }
+    #top { padding: 3px 8px 3px 3px; gap: 6px; }
+    #top h1 { font-size: 13px; }
+    #btnMenu { padding: 4px 8px; min-height: 32px; font-size: 12px; }
+    #menu { left: 6px; right: auto; top: 46px; width: 300px; max-height: calc(100% - 56px); }
     #players { left: 6px; right: auto; bottom: 6px; width: 184px; max-width: none; box-sizing: border-box; flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 4px; justify-content: flex-start; }
     .pc { padding: 3px 6px; font-size: 12px; }
     .pc:not(.me) .hand { display: none; }
@@ -166,7 +220,7 @@
     #build button { min-width: 0; flex: none; flex-direction: row; justify-content: flex-start; padding: 3px 6px; font-size: 12px; }
     #build button b { font-size: 12px; min-width: 2.6em; }
     #build button .cs { gap: 3px; }
-    #build button .c { font-size: 0; width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+    #build button .c { font-size: 9.5px; padding: 0 2px; border-radius: 3px; }
     #build .pair { flex: none; }
     #build .pair button { font-size: 11px; padding: 4px 2px; justify-content: center; white-space: nowrap; }
     #actions { left: auto; right: 6px; bottom: 6px; width: 166px; box-sizing: border-box; display: block; min-width: 0; padding: 6px; }
@@ -190,18 +244,21 @@
   window.addEventListener('unhandledrejection', function () { if (!window.__started) window.__showTrouble(); });
   setTimeout(function () { if (!window.__started) window.__showTrouble(); }, 15000);
 </script>
-<script type="importmap">{ "imports": { "three": "./three.module.js?v=5161fa04" } }</script>
+<script type="importmap">{ "imports": { "three": "./three.module.js?v=3bb9e8ed" } }</script>
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="top" class="panel">
-  <h1>山里ひらき（仮）</h1>
+<!-- 上の帯：タイトルと「メニュー」だけ。めったに使わないボタンはメニューの中にしまう -->
+<div id="top" class="panel"><button id="btnMenu" aria-expanded="false">≡ メニュー</button><h1>山里ひらき（仮）</h1></div>
+<div id="menu" class="panel">
   <div class="sub">CPUと対戦（<span id="target">10</span>点で勝ち）　盤面番号 <span id="seed"></span></div>
-  <button id="btnNew">新しい谷をつくる</button><button id="btnTop">真上から見る</button><button id="btnObl">斜めから見る</button>
+  <div id="mbtns"><button id="btnNew">新しい谷をつくる</button><button id="btnTop">真上から見る</button><button id="btnObl">斜めから見る</button></div>
   <div id="check"></div>
+  <div id="legend"></div>
   <div class="help">あなた（朱）と、CPUの藍・山吹・白の4人で遊びます。ほかの人の手札は枚数だけ見え、点数は見えません。<br>ドラッグで回す／ホイール・2本指で拡大／右ドラッグ・2本指で移動。 <a href="./credits.html" target="_blank" style="color:#ffd76a">クレジット</a></div>
 </div>
-<div id="legend" class="panel"></div>
+<div id="toasts"></div>
+<div id="yourTurn"></div>
 <div id="log" class="panel"><h2>できごと</h2><div id="logRows"></div></div>
 <div id="players" class="panel"></div>
 <div id="actions" class="panel">
@@ -211,8 +268,9 @@
 </div>
 <div id="guide" class="panel"></div>
 <div id="build" class="panel"><button id="b_road"></button><button id="b_house"></button><button id="b_manor"></button><button id="b_scroll"></button><div class="pair"><button id="b_trade">交換する</button><button id="b_myScrolls">巻物を使う</button></div></div>
+<div id="confirm" class="panel"><button id="cfNo">やめる</button><button id="cfYes" class="go">ここに建てる</button></div>
 <div id="dlgWrap"><div id="dlg" class="panel"></div></div>
 <div id="tip"></div>
-<script type="module" src="./main.js?v=5161fa04"></script>
+<script type="module" src="./main.js?v=3bb9e8ed"></script>
 </body>
 </html>

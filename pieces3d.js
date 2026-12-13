@@ -2,8 +2,35 @@
 // 家・屋敷・山道、サイコロ、資源が配られるときの演出。
 // ゲームの状態を受け取って描くだけで、ルールの判定はしない。
 import * as THREE from 'three';
-import { cornerOffset, RESOURCES } from './engine.js?v=5161fa04';
-import { material } from './textures.js?v=5161fa04';
+import { cornerOffset, RESOURCES } from './engine.js?v=3bb9e8ed';
+import { material } from './textures.js?v=3bb9e8ed';
+
+// プレイヤーの印（1文字）。山吹は「山」。白の札は文字を濃くする
+export const playerMark = (color) => (color.name === '山吹' ? '山' : color.name[0]);
+const markCache = new Map();
+function markMaterial(color) {
+  if (markCache.has(color.key)) return markCache.get(color.key);
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.beginPath();
+  g.arc(32, 32, 29, 0, Math.PI * 2);
+  g.fillStyle = color.hex;
+  g.fill();
+  g.lineWidth = 4;
+  g.strokeStyle = 'rgba(20,14,8,0.85)';
+  g.stroke();
+  g.fillStyle = color.key === 'shiro' || color.key === 'yamabuki' ? '#2b2116' : '#fff';
+  g.font = 'bold 38px "Yu Mincho", "Hiragino Mincho ProN", serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(playerMark(color), 32, 35);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false }); // 引いて見ても同じ大きさに見える
+  markCache.set(color.key, m);
+  return m;
+}
 
 const RES_CHAR = { wood: '木', clay: '粘', metal: '金', rice: '米', silk: '絹' };
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -299,7 +326,33 @@ export class PiecesLayer {
       // 盤面の中心に正面を向ける
       m.rotation.y = Math.atan2(-v.x, -v.z);
       this.group.add(m);
+      // 色が見分けにくい人のために、屋根の上に持ち主の1文字（朱・藍・山・白）の札を浮かべる
+      const badge = new THREE.Sprite(markMaterial(state.players[bld.owner].color));
+      badge.position.set(v.x, this.vertexY(board, vid) + (bld.type === 'manor' ? 0.78 : 0.52), v.z);
+      badge.scale.setScalar(0.032);
+      badge.renderOrder = 6;
+      this.group.add(badge);
     }
+  }
+
+  // 置ける場所の目印の広がり（カメラを寄せるのに使う）。{ cx, cz, r }
+  spotBounds() {
+    if (!this.spotGroup || !this.spotGroup.children.length) return null;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const c of this.spotGroup.children) {
+      x0 = Math.min(x0, c.position.x); x1 = Math.max(x1, c.position.x);
+      z0 = Math.min(z0, c.position.z); z1 = Math.max(z1, c.position.z);
+    }
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2 };
+  }
+
+  // 選んだ目印を、確定するまで大きくしたままにする（スマホの「置く前の確認」）
+  selectSpot(pick) {
+    this.selected = null;
+    if (!pick) return this.setHoverSpot(null);
+    const obj = this.view.pickables.find((o) => o.userData.pick.kind === pick.kind && o.userData.pick.id === pick.id);
+    this.setHoverSpot(obj || null);
+    this.selected = obj || null;
   }
 
   // ---- 置ける場所の目印 ----
@@ -369,6 +422,7 @@ export class PiecesLayer {
   }
 
   clearSpots() {
+    this.selected = null;
     if (this.spotGroup) {
       this.view.scene.remove(this.spotGroup);
       this.spotGroup.traverse((o) => o.geometry && o.geometry.dispose());
@@ -412,6 +466,7 @@ export class PiecesLayer {
 
   // 指がのっている目印を大きくする
   setHoverSpot(obj) {
+    if (this.selected && obj !== this.selected) return; // 確認中の目印は、指が離れても大きいまま
     if (this.hoverSpot === obj) return;
     if (this.hoverSpot) this.hoverSpot.userData.visual.scale.setScalar(1);
     this.hoverSpot = obj;

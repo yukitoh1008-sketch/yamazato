@@ -2,9 +2,9 @@
 // ルール係が作った盤面を受け取り、写実寄りの山奥の谷として描く。
 // 画質は控えめ（影の細かさ・画面の解像度を抑える）にして、スマホでも動く軽さを保つ。
 import * as THREE from 'three';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=5161fa04';
-import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js?v=5161fa04';
-import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js?v=5161fa04';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=3bb9e8ed';
+import { TERRAINS, RESOURCES, cornerOffset, pips } from './engine.js?v=3bb9e8ed';
+import { material, signTexture, mistTexture, fbm, vnoise } from './textures.js?v=3bb9e8ed';
 
 const TILE_R = 0.965; // 六角形の大きさ（隣とわずかにすき間をあける）
 const TILE_DEPTH = 0.9;
@@ -756,6 +756,38 @@ export class BoardView {
 
   resetPan() {
     this.orbit.tTarget.set(0, 0.1, 0);
+    this.focusSaved = null;
+  }
+
+  // 置ける場所が集まっている所へカメラを寄せる（終わったら focusRestore で元に戻す）
+  focusOn(cx, cz, r) {
+    const o = this.orbit;
+    if (!this.focusSaved) this.focusSaved = { target: o.tTarget.clone(), dist: o.tDist };
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const fa = this.freeArea || { top: 0, bottom: 0, left: 0, right: 0 };
+    const fw = Math.max(100, w - (fa.left || 0) - (fa.right || 0));
+    const fh = Math.max(100, h - fa.top - fa.bottom);
+    const tanH = Math.tan((this.camera.fov * Math.PI) / 360); // 画面の縦半分の見える割合
+    const half = Math.min(tanH * (fh / h), tanH * (fw / h)); // 空いている所の狭い方
+    const need = (r + 1.1) / half; // 目印の広がりに余白をつけて入る距離
+    const d = Math.min(this.focusSaved.dist, Math.max(this.portrait ? 10 : 7.5, need)); // 寄りすぎず、まわりのマスも見える距離
+    const rr = Math.hypot(cx, cz);
+    const k = rr > 5 ? 5 / rr : 1;
+    // 広がりが盤面ほどあるときは寄らない（今のまま）
+    if (d >= this.focusSaved.dist - 0.5) {
+      o.tTarget.copy(this.focusSaved.target);
+      o.tDist = this.focusSaved.dist;
+      return;
+    }
+    o.tTarget.set(cx * k, 0.1, cz * k);
+    o.tDist = d;
+  }
+  focusRestore() {
+    if (!this.focusSaved) return;
+    this.orbit.tTarget.copy(this.focusSaved.target);
+    this.orbit.tDist = this.focusSaved.dist;
+    this.focusSaved = null;
   }
 
   topView() {
