@@ -4,10 +4,10 @@ import {
   legalHouseSpots, legalRoadSpots, legalUpgradeSpots, canAfford, piecesLeft, buildingPoints, COSTS, BUILD_NAMES,
   SCROLLS, SCROLL_KEYS, tradeRate, playableScrolls, robberVictims,
   scoreBreakdown, longestRoadLength, makeRng, rollForOrder,
-} from './engine.js?v=3bb9e8ed';
-import { BoardView } from './board3d.js?v=3bb9e8ed';
-import { PiecesLayer, playerMark } from './pieces3d.js?v=3bb9e8ed';
-import { decide } from './cpu.js?v=3bb9e8ed';
+} from './engine.js?v=a6d8fd88';
+import { BoardView } from './board3d.js?v=a6d8fd88';
+import { PiecesLayer, playerMark } from './pieces3d.js?v=a6d8fd88';
+import { decide } from './cpu.js?v=a6d8fd88';
 
 const $ = (id) => document.getElementById(id);
 const view = new BoardView($('view'));
@@ -59,7 +59,8 @@ function newGame(seed) {
   window.__game = () => state;
   $('seed').textContent = seed;
   const sp = new URLSearchParams(location.search);
-  const extra = (sp.has('debug') ? '&debug=1' : '') + (sp.get('target') ? `&target=${sp.get('target')}` : '');
+  // 盤面番号のほか、遊び方の設定（人数・勝ち点・確認用）もアドレスに残す。読み込み直しても同じ設定で続く
+  const extra = (sp.has('debug') ? '&debug=1' : '') + (sp.get('target') ? `&target=${sp.get('target')}` : '') + (sp.get('humans') ? `&humans=${sp.get('humans')}` : '');
   history.replaceState(null, '', `?seed=${seed}${extra}`);
   const bad = redNumbersAdjacent(board);
   $('check').textContent = bad.length === 0 ? '✓ 6と8は隣り合っていません' : `✗ 6と8が隣り合っています（${bad.length}組）`;
@@ -194,16 +195,20 @@ function guideText() {
   return `${pname(me)}：建てるものを選ぶか、手番を終えてください`;
 }
 
-// 途中のゲームをこのタブに残す（読み込み直しても続きから遊べるように）
+// 途中のゲームを端末に残す（読み込み直しても、閉じてからホーム画面の「続きから」でも再開できるように）
 const SAVE_KEY = 'yamazato-save';
+try { // 前の版はタブだけに残していた。残っていれば引き継ぐ
+  const old = sessionStorage.getItem(SAVE_KEY);
+  if (old && !localStorage.getItem(SAVE_KEY)) localStorage.setItem(SAVE_KEY, old);
+} catch {}
 function saveGame() {
   try {
-    sessionStorage.setItem(SAVE_KEY, JSON.stringify({ seed: Number($('seed').textContent), state, rollHistory, log: log.slice(0, 30), result: $('result').textContent }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: Number($('seed').textContent), search: location.search, at: Date.now(), state, rollHistory, log: log.slice(0, 30), result: $('result').textContent }));
   } catch {}
 }
 function loadSaved(seed) {
   try {
-    const d = JSON.parse(sessionStorage.getItem(SAVE_KEY) || 'null');
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (!d || d.seed !== seed || !d.state || d.state.phase === 'over') return false;
     const board = generateBoard(seed);
     view.setBoard(board);
@@ -1088,6 +1093,75 @@ function closeMenu() {
   });
 }
 
+// メニュー：ホーム画面へ戻る（途中のゲームは残るので「続きから」で戻れる）
+{
+  const b = document.createElement('button');
+  b.textContent = 'ホーム画面へ';
+  b.onclick = () => { saveGame(); location.href = './'; };
+  $('mbtns').prepend(b);
+}
+
+// ===== ホーム画面 =====
+// アドレスに盤面番号（?seed=）が無いときに出す。後ろでは谷をゆっくり回して見せる
+function savedInfo() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d || !d.state || d.state.phase === 'over' || !d.seed) return null;
+    return d;
+  } catch { return null; }
+}
+const homeOpt = { humans: 1, target: 10 };
+function homeHtml() {
+  const d = savedInfo();
+  let cont = '';
+  if (d) {
+    const sc = d.state.players.map((p) => p.name).join('・');
+    const when = d.at ? new Date(d.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    cont = `<button class="big go" id="hContinue">続きから遊ぶ<small>${sc}／${d.state.target}点${when ? `／${when}` : ''}</small></button>`;
+  }
+  const opt = (key, val, label) => `<button class="opt${homeOpt[key] === val ? ' on' : ''}" data-k="${key}" data-v="${val}">${label}</button>`;
+  return `<div class="hbox">
+    <div class="ttl">山里ひらき<span>（仮）</span></div>
+    <div class="lead">山奥の谷に山道を通し、家を建て、屋敷へ育てる。先に${homeOpt.target}点で勝ち。</div>
+    ${cont}
+    <button class="big${d ? '' : ' go'}" id="hNew">新しく遊ぶ<small>新しい谷をつくって始める</small></button>
+    <div class="opts">
+      <div class="ol">遊ぶ人</div>
+      <div class="og">${opt('humans', 1, 'ひとり（CPU3人）')}${opt('humans', 2, '2人＋CPU2')}${opt('humans', 3, '3人＋CPU1')}${opt('humans', 4, '4人')}</div>
+      <div class="ol">勝ち点</div>
+      <div class="og">${opt('target', 10, '10点（ふつう）')}${opt('target', 8, '8点（短め）')}</div>
+      <div class="note">2人以上は、1台を順番に回して遊びます。</div>
+    </div>
+    <a class="big learn" href="./learn.html">練習する<small>遊び方・セオリー・戦術を学ぶ</small></a>
+    <div class="foot"><a href="./credits.html" target="_blank">クレジット</a></div>
+  </div>`;
+}
+function showHome() {
+  document.body.classList.add('home');
+  view.setBoard(generateBoard(Math.floor(Math.random() * 1e6)));
+  const el = $('home');
+  const draw = () => {
+    el.innerHTML = homeHtml();
+    const d = savedInfo();
+    if (d) $('hContinue').onclick = () => { location.href = `./${d.search && d.search.includes('seed=') ? d.search : `?seed=${d.seed}`}`; };
+    $('hNew').onclick = () => {
+      if (savedInfo() && !confirm('途中のゲームは消えます。新しく始めますか？')) return;
+      const seed = Math.floor(Math.random() * 1e6) + 1;
+      const extra = (homeOpt.humans !== 1 ? `&humans=${homeOpt.humans}` : '') + (homeOpt.target !== 10 ? `&target=${homeOpt.target}` : '');
+      try { localStorage.removeItem(SAVE_KEY); } catch {}
+      location.href = `./?seed=${seed}${extra}`;
+    };
+    el.querySelectorAll('.opt').forEach((b) => { b.onclick = () => { homeOpt[b.dataset.k] = Number(b.dataset.v); draw(); }; });
+  };
+  draw();
+  const spin = () => { if (!document.body.classList.contains('home')) return; view.orbit.tAz += 0.0012; requestAnimationFrame(spin); };
+  requestAnimationFrame(spin);
+}
+
 const q = Number(new URLSearchParams(location.search).get('seed'));
-if (!(Number.isFinite(q) && q > 0 && loadSaved(q))) newGame(Number.isFinite(q) && q > 0 ? q : Math.floor(Math.random() * 1e6));
+if (Number.isFinite(q) && q > 0) {
+  if (!loadSaved(q)) newGame(q);
+} else {
+  showHome();
+}
 window.__started = true;

@@ -2,8 +2,8 @@
 // 家・屋敷・山道、サイコロ、資源が配られるときの演出。
 // ゲームの状態を受け取って描くだけで、ルールの判定はしない。
 import * as THREE from 'three';
-import { cornerOffset, RESOURCES } from './engine.js?v=3bb9e8ed';
-import { material } from './textures.js?v=3bb9e8ed';
+import { cornerOffset, RESOURCES } from './engine.js?v=a6d8fd88';
+import { material } from './textures.js?v=a6d8fd88';
 
 // プレイヤーの印（1文字）。山吹は「山」。白の札は文字を濃くする
 export const playerMark = (color) => (color.name === '山吹' ? '山' : color.name[0]);

@@ -4,7 +4,7 @@ import {
   TERRAINS, RES_KEYS, COSTS, pips, handTotal, vertexIsOpen,
   legalHouseSpots, legalRoadSpots, legalUpgradeSpots, canAfford, piecesLeft,
   tradeRate, robberVictims, playableScrolls, totalPoints, scoreBreakdown, longestRoadLength,
-} from './engine.js?v=3bb9e8ed';
+} from './engine.js?v=a6d8fd88';
 
 // ---- 盤面の読み方 ----
 const hexRes = (state, h) => TERRAINS[state.board.hexes[h].terrain].res;
